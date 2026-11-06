@@ -37,7 +37,8 @@ import org.smartdox.metadata.web.JsonLd
  *  version Oct. 26, 2025
  *  version Apr. 16, 2026
  *  version Jun.  3, 2026
- * @version Aug. 20, 2026
+ *  version Aug. 20, 2026
+ * @version Nov.  6, 2026
  * @author  ASAMI, Tomoharu
  */
 class Dox2DomHtmlTransformer(
@@ -280,6 +281,7 @@ class Dox2DomHtmlTransformer(
 
   private def _inline(p: Inline): Node = p match {
     case m: Text => _factory.text(m.contents)
+    case m: I18NFragment => _inline(m.distillInline(context.targetI18NContext.locale))
     case InlineMacro("site", target, _, _) => _site_link(target)
     case m => _node(p)
   }
