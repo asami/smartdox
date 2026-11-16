@@ -19,7 +19,7 @@ clipping.
 This contract covers prose that the selected LaTeX engine can break, including
 Japanese text and English words separated by ordinary spaces. It does not add
 arbitrary splitting of unbreakable tokens. It does not shrink fonts, scale or
-truncate tables, change the table AST/API, or change PDF engines or preambles.
+truncate tables, change the table AST/API, or change PDF engines.
 
 ## Executable and native acceptance
 
@@ -35,3 +35,17 @@ The selected native route consumes the corrected development SNAPSHOT through
 normal dependency resolution and renders separate four-column, 32-body-row
 Japanese and English documents. PDF text, transformed rule geometry, multiple
 pages and every rendered page require observation before acceptance.
+
+## Business grid and landscape pages
+
+In business format the frame, header/body boundary and separator after the
+first column are 1.2 pt. All other cell boundaries use the normal rule width.
+A SmartDox pipe table preceded by `#+ATTR_LATEX: :orientation landscape`
+gets dedicated landscape pages, with its caption on the same page. Following
+text resumes in portrait. Orientation is explicit and applies to either LaTeX
+format, regardless of the number of columns.
+
+An additional ATTR_LATEX line with value ":keep-with-next paragraph" keeps the
+immediately following sibling paragraph below the landscape table. Later blocks
+return to portrait. A table at the end of its section, or followed by a
+different block kind, closes its landscape pages at the end of the table.

@@ -17,7 +17,8 @@ import org.smartdox.generators.KrokiGenerator
  * @since   Jun.  2, 2026
  *  version Jun.  3, 2026
  *  version Sep.  7, 2026
- * @version Oct. 11, 2026
+ *  version Oct. 11, 2026
+ * @version Nov.  6, 2026
  * @author  ASAMI, Tomoharu
  */
 class Dox2LatexConverter(
@@ -57,6 +58,7 @@ class Dox2LatexConverter(
     None
   )
 
+  private var _landscape_note: Option[Paragraph] = None
   private var _list_stack: List[String] = Nil
   private lazy val _kroki_generator: Option[KrokiGenerator] =
     generatorContext.map { ctx =>
@@ -141,6 +143,10 @@ class Dox2LatexConverter(
   override def leave_Paragraph(p: Paragraph): Unit = {
     sb_println()
     sb_println()
+    if (_landscape_note.exists(_ eq p)) {
+      sb_println("\\end{landscape}")
+      _landscape_note = None
+    }
   }
 
   override protected def enter_Hyperlink(p: Hyperlink): Unit =
@@ -389,15 +395,52 @@ class Dox2LatexConverter(
 
   override protected def enter_Table(p: Table): Unit = {
     val width = math.max(1, p.width)
-    val column = s"p{\\dimexpr(\\linewidth-${2 * width}\\tabcolsep-${width + 1}\\arrayrulewidth)/$width\\relax}"
-    val columns = (1 to width).map(_ => column).mkString("|", "|", "|")
+    val business = format == Format.Business
+    val landscape = p.attributes.get("latex-orientation").contains("landscape")
+    val columns = _table_columns(width, business)
+    if (landscape)
+      sb_println("\\begin{landscape}")
     sb_println(s"\\begin{longtable}{$columns}")
     p.caption.foreach(c => sb_println(s"\\caption{${_escape_latex(c.toText)}}\\\\"))
-    p.head.foreach(_rows(_, isHeader = true))
-    _rows(p.body, isHeader = false)
-    p.foot.foreach(_rows(_, isHeader = false))
+    val headers = p.head.toList.flatMap(_.records)
+    val rows = headers ++ p.body.records ++ p.foot.toList.flatMap(_.records)
+    val heavy = "\\noalign{\\hrule height \\DoxHeavyRule}"
+    if (business && rows.nonEmpty)
+      sb_println(heavy)
+    rows.zipWithIndex.foreach { case (row, index) =>
+      val header = index < headers.size
+      _row(row, header, if (business) width else 0)
+      if (business && (index + 1 == headers.size || index + 1 == rows.size))
+        sb_println(heavy)
+      else if (business || header)
+        sb_println("\\hline")
+    }
     sb_println("\\end{longtable}")
+    if (landscape) {
+      _landscape_note = if (p.attributes.get("latex-keep-with-next").contains("paragraph"))
+        current_node.getParent.flatMap { parent =>
+          parent.children.lift(parent.indexOf(current_node) + 1).flatMap(_.getContent).collect {
+            case paragraph: Paragraph => paragraph
+          }
+        }
+      else None
+      if (_landscape_note.isEmpty)
+        sb_println("\\end{landscape}")
+    }
     sb_println()
+  }
+
+  private def _table_columns(width: Int, business: Boolean): String = {
+    val heavyCount = math.min(width + 1, 3)
+    val rules = if (business)
+      s"$heavyCount\\DoxHeavyRule-${width + 1 - heavyCount}\\arrayrulewidth"
+    else
+      s"${width + 1}\\arrayrulewidth"
+    val column = s"p{\\dimexpr(\\linewidth-${2 * width}\\tabcolsep-$rules)/$width\\relax}"
+    val heavy = "!{\\vrule width \\DoxHeavyRule}"
+    def separator(index: Int): String =
+      if (business && (index <= 1 || index == width)) heavy else "|"
+    (0 until width).map(i => separator(i) + column).mkString + separator(width)
   }
 
   private def _preamble(): Unit = {
@@ -416,6 +459,13 @@ class Dox2LatexConverter(
   private def _preamble_common(driver: Option[String]): Unit = {
     val driverOption = driver.map(_ + ",").getOrElse("")
     sb_println(s"\\usepackage[${driverOption}a4paper,portrait,margin=25mm]{geometry}")
+    val landscapeDriver = driver.map(d => s"[$d]").getOrElse("")
+    sb_println(s"\\usepackage$landscapeDriver{pdflscape}")
+    if (format == Format.Business) {
+      sb_println("\\usepackage{array}")
+      sb_println("\\newlength{\\DoxHeavyRule}")
+      sb_println("\\setlength{\\DoxHeavyRule}{1.2pt}")
+    }
     sb_println("\\usepackage{longtable}")
     sb_println("\\usepackage{graphicx}")
     sb_println("\\usepackage{hyperref}")
@@ -503,19 +553,14 @@ class Dox2LatexConverter(
     _list_stack = _list_stack.drop(1)
   }
 
-  private def _rows(p: TableCompartment, isHeader: Boolean): Unit =
-    p.records.foreach(_row(_, isHeader))
-
-  private def _row(p: TRecord, isHeader: Boolean): Unit = {
-    val values = p.fields.map(x => _escape_latex(x.text))
+  private def _row(p: TRecord, isHeader: Boolean, width: Int): Unit = {
+    val values = p.fields.map(x => _escape_latex(x.text)).padTo(width, "")
     val rendered =
       if (isHeader)
         values.map(x => s"\\textbf{$x}")
       else
         values
     sb_println(rendered.mkString(" & ") + " \\\\")
-    if (isHeader)
-      sb_println("\\hline")
   }
 
   private def _escape_latex(p: String): String =

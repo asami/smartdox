@@ -9,7 +9,8 @@ import org.smartdox.metadata.PublishMetadata
 
 /*
  * @since   Aug. 30, 2026
- * @version Sep.  9, 2026
+ *  version Sep.  9, 2026
+ * @version Nov.  2, 2026
  * @author  ASAMI, Tomoharu
  */
 private[doxsite] object DoxSiteArticleMedia {
@@ -114,7 +115,18 @@ private[doxsite] object DoxSiteArticleMedia {
           VectorMap("class" -> "smartdox-article-media-pdf"),
           _separate_media_controls(pdfcontrols)
         ))
-    val controls = pdfblock ++ videocontrols
+    val infographiccontrols: List[Dox] = media.infographic.toList.map { image =>
+      Html5(
+        "div",
+        VectorMap("class" -> "smartdox-article-media-infographic"),
+        List(Html5(
+          "a",
+          VectorMap("href" -> image.publicPath.toString),
+          List(Text(_article_header_infographic_label(locale)))
+        ))
+      )
+    }
+    val controls = pdfblock ++ videocontrols ++ infographiccontrols
     if (controls.isEmpty)
       None
     else

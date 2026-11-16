@@ -23,7 +23,8 @@ import org.smartdox.metadata.PublishMetadata
 
 /*
  * @since   Aug.  4, 2026
- * @version Aug. 29, 2026
+ *  version Aug. 29, 2026
+ * @version Nov.  2, 2026
  * @author  ASAMI, Tomoharu
  */
 @RunWith(classOf[JUnitRunner])
@@ -38,12 +39,17 @@ class ArticleMediaProjectionSpec extends AnyWordSpec with Matchers with GivenWhe
       When("DoxSite and Antora generate the localized projections")
       val site = new DoxSiteGenerator(_context, DoxSite.Config.default, publication).generate(input)
       val antora = new AntoraGenerator(_context, DoxSite.Config.default, publication).generate(input)
+      val englishantora = new AntoraGenerator(
+        _context,
+        DoxSite.Config.default.copy(siteOutput = DoxSite.Config.SiteOutput.default.copy(defaultLocale = "en")),
+        publication
+      ).generate(input)
       val englishnotice = _notice(site, "doxsite.d/WEB-INF/data/en", "development-process/example.html")
       val englishcategorynotice = _notice(site, "doxsite.d/WEB-INF/data/en/development-process", "development-process/example.html")
       val japanesenotice = _notice(site, "doxsite.d/WEB-INF/data/ja", "development-process/example.html")
       val japanesecategorynotice = _notice(site, "doxsite.d/WEB-INF/data/ja/development-process", "development-process/example.html")
 
-      Then("each exact locale receives only its own PDF and video controls with verbatim or local-default labels")
+      Then("each exact locale receives only its own PDF, video, and infographic controls with verbatim or local-default labels")
       val englisharticle = _string(site, "doxsite.d/en/development-process/example.html")
       val japanesearticle = _string(site, "doxsite.d/ja/development-process/example.html")
       englisharticle should include ("/en/development-process/pdf/example-article.pdf")
@@ -79,6 +85,14 @@ class ArticleMediaProjectionSpec extends AnyWordSpec with Matchers with GivenWhe
       _string(antora, "antora.d/docs/development-process/modules/ROOT/pages/example.adoc") should not include ("https://example.com/watch-en")
       _string(antora, "antora.d/docs/development-process/modules/ROOT/pages/example.adoc") should include ("/ja/development-process/pdf/example-article.pdf")
       _string(antora, "antora.d/docs/development-process/modules/ROOT/pages/example.adoc") should include ("  記事 PDF  ")
+      val japaneseantoraarticle = _string(antora, "antora.d/docs/development-process/modules/ROOT/pages/example.adoc")
+      val englishantoraarticle = _string(englishantora, "antora.d/docs/development-process/modules/ROOT/pages/example.adoc")
+      japaneseantoraarticle should include ("href=\"/ja/development-process/images/example.png\"")
+      japaneseantoraarticle should include ("インフォグラフィックを見る")
+      japaneseantoraarticle should not include ("/en/development-process/images/example.png")
+      englishantoraarticle should include ("href=\"/en/development-process/images/example.png\"")
+      englishantoraarticle should include ("View infographic")
+      englishantoraarticle should not include ("/ja/development-process/images/example.png")
 
       And("Notice media preserves the exact role maps and shares each locale result globally and by category")
       _media(englishnotice) shouldBe Some(Map(

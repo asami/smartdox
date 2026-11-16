@@ -5,7 +5,9 @@ Date: 2026-08-25
 
 This document describes the SmartDox grammar implemented by the current parser
 and covered by the parser tests. It is normative only for stable, parser-backed
-syntax. Syntax that is still under design is tracked in `docs/journal`.
+syntax. Planned grammar contracts also belong in `docs/spec`, with proposed and
+unimplemented status explicitly distinguished from current parser support.
+Investigation and decision history belongs in `docs/journal`.
 
 ## Scope
 
@@ -355,6 +357,12 @@ Comment blocks are also supported.
 hidden
 #+end_comment
 ```
+
+## Planned Numbered Cross-References
+
+The [numbered figure/table reference grammar](figure-table-cross-reference-grammar.md)
+is a proposed, unimplemented Phase 17 extension. It does not change the current
+block-macro behavior or claim parser support for automatic numbered references.
 
 ## Block Macros
 

@@ -1,7 +1,14 @@
 # docs/notes
 
-Purpose: exploratory, non-normative design and implementation proposals.
+Purpose: planned implementation specifications awaiting confirmation.
 
-Notes may inform a later design or specification, but do not themselves define
-SmartDox behavior. Current execution state belongs in `docs/phase`; historical
-trace belongs in `docs/journal`.
+Notes describe intended implementation behavior and mechanisms, but do not
+claim implemented behavior or confirmed design. After confirmation, promote
+the stable design to `docs/design`. Grammar and other source-language contracts
+belong in `docs/spec`, with proposed/unimplemented status made explicit.
+Development plans, current status and checklists belong in `docs/phase`;
+investigation and decision records belong in `docs/journal`.
+
+## Planned implementation specifications
+
+- [Numbered figure and table cross-references](figure-table-cross-references.md) — common resolution, HTML/LaTeX projection and diagnostics; pending confirmation. The development plan is [Phase 17](../phase/phase-17.md).

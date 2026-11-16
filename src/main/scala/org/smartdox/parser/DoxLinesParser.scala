@@ -40,7 +40,8 @@ import org.smartdox.util.DoxUtils
  *  version Oct. 13, 2025
  *  version Nov.  5, 2025
  *  version Aug. 19, 2026
- * @version Sep.  7, 2026
+ *  version Sep.  7, 2026
+ * @version Nov.  6, 2026
  * @author  ASAMI, Tomoharu
  */
 object DoxLinesParser {
@@ -1256,7 +1257,13 @@ object DoxLinesParser {
       val side = None
       val cg = _make_colgroup(separators)
       // println(s"TableState#close_state: $blocks")
-      val table: Dox = Table(head, body, foot, side, cg, caption, label)
+      val attributes = VectorMap(annotation.collect {
+        case AttrLatexAnnotation(value, _) if value.trim == ":orientation landscape" =>
+          "latex-orientation" -> "landscape"
+        case AttrLatexAnnotation(value, _) if value.trim == ":keep-with-next paragraph" =>
+          "latex-keep-with-next" -> "paragraph"
+      })
+      val table: Dox = Table(head, body, foot, side, cg, caption, label, attributes)
       (ParseMessageSequence.empty, Tree.Leaf(table))
     }
 

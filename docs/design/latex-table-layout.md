@@ -34,3 +34,16 @@ or PDF-engine change is included. Caption escaping, bold headers and `hline`,
 body/footer ordering, constructors and preambles remain with their existing
 owners. Native page-breaking and visual fit are evaluated separately through
 the actual Cozy PDF consumer.
+
+## Business grid and selected landscape pages
+
+Business tables subtract the actual heavy and normal rule widths from the
+available line width. Native array rules form the grid. A table's ATTR_LATEX
+orientation is retained in its AST attributes. The converter wraps the selected
+longtable in pdflscape's landscape environment, which starts a new page, uses
+the landscape line width, allows page breaks and restores portrait on exit.
+
+When an author explicitly groups the following paragraph with a landscape table,
+close the same landscape environment after that sibling paragraph has been
+rendered. The paragraph keeps its ordinary markup and remains visible to other
+output formats.

@@ -316,7 +316,30 @@ Primary reference:
 - `docs/phase/phase-16-checklist.md`
 - `docs/journal/2026/09/2026-09-09-phase-16-cozy-bok-consumer-acceptance-registration.md`
 
+### Phase 17: Numbered Figure and Table Cross-References
+
+Status: planned.
+
+Purpose:
+
+- resolve stable labels to localized figure/table numbers and links in the
+  common SmartDox HTML and native LaTeX PDF paths;
+- make existing caption kind names follow the selected locale (ja: 図/表;
+  en: Figure/Table), even without numbered-reference syntax or target labels; and
+- verify automatic reference updates after target insertion/reordering through
+  native fixtures and an isolated Cozy consumer article.
+
+Primary reference:
+
+- [Phase 17](../phase/phase-17.md)
+- [Phase 17 checklist](../phase/phase-17-checklist.md)
+- [Registration journal](../journal/2026/11/2026-11-09-numbered-cross-reference-phase-registration.md)
+- [Caption locale requirement](../journal/2026/11/2026-11-09-figure-table-caption-locale-plan.md)
+
 ## Current Priority
+
+DEV-007 is registered as PLANNED Phase 17. No Phase is activated by this
+registration; Phase 16 retains its independent consumer-acceptance scope.
 
 Phase 7 is closed by Step commit
 `496fa8c1af8ef2e75d473f4b05c25061397fb5d8` (`Phase 7: complete generic
@@ -412,3 +435,5 @@ fixture execution.
 | HYG-APDF91-001 | Phase 9.1 full review | Separate the PublishMetadata responsibilities while preserving the established facade and executable behavior. | ADOPTED | [Phase 14](../phase/phase-14.md) | CLOSED THROUGH FINAL RELEASE BOUNDARY |
 | DEV-005 | `docs/journal/2026/09/2026-09-08-article-header-media-discoverability-decision.md` | Add an extensible title-adjacent metadata strip and discoverable media actions, render the registered infographic below the effective LEAD, and reuse the common projection in Cozy-built BoKs. | NEW_PHASE | [Phase 15](../phase/phase-15.md) | FORCE RELEASED — EXCEPTIONS RECORDED |
 | DEV-006 | `docs/journal/2026/09/2026-09-09-phase-15-cozy-consumer-acceptance-deferral.md` | Prove actual Cozy BoK fixture consumption of the unchanged direct DoxSite projection, with SmartDox and Cozy initially frozen for an explicitly invoked cross-repository acceptance Phase. | ADOPTED | [Phase 16](../phase/phase-16.md) | PLANNED |
+| DEV-007 | [2026-11-09 registration](../journal/2026/11/2026-11-09-numbered-cross-reference-phase-registration.md) | Add same-article numbered figure/table references with shared resolution, locale-driven caption/reference kind names (including caption-only figures/tables), HTML/LaTeX projection and actual Cozy consumer acceptance. | NEW_PHASE | [Phase 17](../phase/phase-17.md) | PLANNED |
+| DEV-008 | [2026-11-11 appendix request](../journal/2026/11/2026-11-11-appendix-numbering-development-candidate.md) | Add semantic appendix designation, automatic appendix numbering and consistent HTML/LaTeX headings, contents and references through Cozy. | ADOPTED | [Phase 17](../phase/phase-17.md) | PLANNED |

@@ -10,7 +10,8 @@ import org.smartdox.parser.UseDox2Parser
 
 /*
  * @since   Oct. 11, 2026
- * @version Oct. 11, 2026
+ *  version Oct. 11, 2026
+ * @version Nov.  6, 2026
  * @author  ASAMI, Tomoharu
  */
 class Dox2LatexTableSpec extends AnyWordSpec with Matchers with GivenWhenThen
@@ -89,7 +90,10 @@ class Dox2LatexTableSpec extends AnyWordSpec with Matchers with GivenWhenThen
 
       Then("each established preamble and title format accompanies bounded columns")
       projections.foreach { case (engine, format, latex) =>
-        latex should include (s"\\begin{longtable}{${_layout(2)}}")
+        if (format == Dox2LatexConverter.Format.Standard)
+          latex should include (s"\\begin{longtable}{${_layout(2)}}")
+        else
+          _occurrences(latex, "!{\\vrule width \\DoxHeavyRule}") shouldBe 3
         latex should include ("\\usepackage{longtable}")
         latex should include ("Complete left prose & Complete right prose")
         engine match {
@@ -109,6 +113,39 @@ class Dox2LatexTableSpec extends AnyWordSpec with Matchers with GivenWhenThen
             latex should not include ("\\maketitle")
         }
       }
+    }
+
+    "frame the selected landscape table and restore portrait for the next table" in {
+      val input = "# Tables\n\n#+CAPTION: Wide table\n#+ATTR_LATEX: :orientation landscape\n" +
+        "| Item | A | B |\n| --- | --- | --- |\n| One | 1 | 2 |\n| Two | 3 | 4 |\n\n" +
+        "Following text\n\n| Short |\n| --- |\n| End |\n"
+      val converter = new Dox2LatexConverter(format = Dox2LatexConverter.Format.Business)
+      val latex = converter.convert(parse_dox(input)).take
+      val begin = "\\begin{landscape}"
+      val end = "\\end{landscape}"
+      _occurrences(latex, begin) shouldBe 1
+      _occurrences(latex, end) shouldBe 1
+      val wide = latex.substring(latex.indexOf(begin), latex.indexOf(end))
+      wide should include ("\\caption{Wide table}")
+      wide should include ("3\\DoxHeavyRule-1\\arrayrulewidth")
+      _occurrences(wide, "!{\\vrule width \\DoxHeavyRule}") shouldBe 3
+      _occurrences(wide, "\\noalign{\\hrule height \\DoxHeavyRule}") shouldBe 3
+      _occurrences(wide, "\\hline") shouldBe 1
+      latex.substring(latex.indexOf(end)) should include ("Following text")
+      latex.substring(latex.indexOf(end)) should include ("2\\DoxHeavyRule-0\\arrayrulewidth")
+    }
+
+    "keep just the selected following paragraph on the landscape page" in {
+      val table = "#+ATTR_LATEX: :orientation landscape\n#+ATTR_LATEX: :keep-with-next paragraph\n" +
+        "| A | B |\n| --- | --- |\n| 1 | 2 |\n"
+      val input = "# First\n\n" + table + "\nReading beneath the table.\n\nPortrait prose.\n\n" +
+        table + "\n# Next section\n\nIts first paragraph.\n"
+      val latex = _latex(parse_dox(input))
+      val pages = latex.split("\\\\end\\{landscape\\}")
+      pages.length shouldBe 3
+      pages(0) should include ("Reading beneath the table.")
+      pages(1) should include ("Portrait prose.")
+      pages(2) should include ("Its first paragraph.")
     }
 
     "declare one usable column for an empty table" in {

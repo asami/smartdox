@@ -12,6 +12,9 @@ Current phase state:
   the actual Cozy-built BoK fixture proof for the unchanged direct DoxSite
   projection. It has not started, and no Cozy source or fixture is changed by
   its registration.
+- Planned phase: [Phase 17](phase-17.md): Numbered Figure and Table
+  Cross-References. It owns DEV-007 and its [checklist](phase-17-checklist.md).
+  It has not started; registration does not activate Phase 16 or change its scope.
 - Phase 14 is closed through its final release boundary; no successor phase is
   created or activated by that closure or by this Phase 15 status update.
 - Most recently closed phase: `phase-14.md`: PublishMetadata Responsibility
