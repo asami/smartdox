@@ -1,6 +1,6 @@
 # 図・表の番号付き相互参照：実装予定仕様
 
-状態：未確定の実装予定仕様。現行機能の説明や確定設計ではありません。
+状態：検討時の実装予定仕様。確定した契約と設計は spec と design を参照してください。
 
 2026年11月9日
 
@@ -8,7 +8,7 @@
 
 図・表のラベルから表示番号と参照先を解決し、挿入・削除・並べ替えに追随するHTML／LaTeX PDFを生成します。原稿の文法は[spec](../spec/figure-table-cross-reference-grammar.md)、開発順と進捗は[Phase 17](../phase/phase-17.md)、調査・判断の記録は[journal](../journal/2026/11/2026-11-09-numbered-cross-reference-phase-registration.md)を参照します。
 
-この文書は実装予定の仕組みを記述します。NXR17-01で確定した設計は`docs/design/figure-table-cross-references.md`へ移し、文法・外部契約は`docs/spec`で管理します。現時点で確定設計のファイルは作りません。
+この文書は実装予定の仕組みを記述します。NXR17-01で確定した設計は`docs/design/figure-table-cross-references.md`へ移し、文法・外部契約は`docs/spec`で管理します。確定設計は [design](../design/figure-table-cross-references.md) に記録しています。
 
 ## モデルと互換性
 

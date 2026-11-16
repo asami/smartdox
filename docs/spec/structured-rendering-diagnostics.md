@@ -121,6 +121,27 @@ safe CLI, Record, and JSON projections never expose a command, executable path,
 process output, or child PID. An interrupted wait preserves its interrupt
 status and is not reclassified as a timeout.
 
+## Numbered-reference input diagnostics (Phase 17 contract)
+
+After include expansion and locale selection, numbered-reference admission and
+resolution classify deterministic document errors as `parse`, within the
+existing closed vocabulary. Each is terminal and non-retryable and stops
+external rendering. Source identity, line, column and bounded token context
+identify the offending reference or definition when available; duplicate-label
+diagnostics also identify the earlier definition location when available.
+
+| Code | Condition |
+| --- | --- |
+| `document.reference.invalid-label` | Empty label or a character disallowed by the numbered-reference grammar. |
+| `document.reference.duplicate-label` | More than one numbered target has the same label in the effective document. |
+| `document.reference.undefined` | A reference has no target in the effective document. |
+| `document.reference.unnumbered-target` | A reference targets an uncaptioned figure or table. |
+| `document.reference.invalid-target` | A reference targets a non-numbered kind, or lacks the complete document context needed to resolve it. |
+
+Malformed appendix markers or placement use `document.syntax.invalid`. The
+numbered-reference grammar defines valid labels and targets. These identities
+are a Phase 17 contract; implementation and executable evidence are pending.
+
 ## Projections
 
 Human CLI output and machine Record/JSON output MUST derive from the same

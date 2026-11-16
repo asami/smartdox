@@ -109,6 +109,22 @@ Guideline:
 - Keep cell content simple; complex nested block content belongs outside the
   table.
 
+## Numbered References and Appendices (Phase 17 contract)
+
+The following syntax is specified for Phase 17 and is not yet implemented.
+Use a caption and stable label on a figure or table, then refer to it with
+`xref:[#fig-address-model]` or `xref:[#table-address-fields]`. SmartDox supplies
+the localized kind and number. Unlabeled captioned figures and tables also
+consume numbers; labels are case-sensitive. The selected locale supplies both
+caption and reference names.
+
+Place `#+APPENDIX:` immediately before the first top-level appendix heading;
+label headings that need references. Subsequent top-level headings remain
+appendices. SmartDox supplies Appendix A/付録A and A.1 numbering in headings,
+contents and references. Figure and table numbers continue across the boundary.
+See the [reference grammar](../spec/figure-table-cross-reference-grammar.md)
+for valid labels, placement, source modes and diagnostics.
+
 ## Program Examples
 
 Use `#+begin_src` for source code examples.

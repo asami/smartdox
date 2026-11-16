@@ -1,17 +1,16 @@
 # Numbered Figure and Table Cross-Reference Grammar
 
-Status: PROPOSED — NOT IMPLEMENTED
+Status: CONFIRMED CONTRACT — IMPLEMENTATION PENDING
 
 Plan date: 2026-11-09
 
-This document holds the planned source-language contract for Phase 17. It does
-not claim current parser support. Confirm this contract in NXR17-01 before
-implementation and distinguish implemented syntax explicitly when updating status.
+This document defines the Phase 17 source-language contract. Parser and renderer
+support remain pending; the examples describe the intended behavior.
 The [main grammar](smartdox-grammar.md) describes current parser-backed syntax.
 
 ## Inline Reference
 
-The proposed inline form identifies a same-document target; the renderer supplies
+The inline form identifies a same-document target; the renderer supplies
 the kind and number rather than taking author-written reference text.
 
 ```ebnf
@@ -19,19 +18,20 @@ numbered-reference = "xref:[#", label, "]" ;
 label = label-char, { label-char } ;
 ```
 
-The proposed `label-char` is a Unicode character other than whitespace, control
+A `label-char` is a Unicode character other than whitespace, control
 characters, `#`, `[` or `]`. Labels are case-sensitive, with no implicit Unicode
 normalization. The leading `#` is required and is not part of the target label.
-Empty labels and custom display-text arguments are not admitted. Confirm these
-identifier restrictions and their compatibility in NXR17-01; they must not
-silently redefine legacy labels used by unrelated links.
+Empty labels and custom display-text arguments are not admitted. These
+restrictions apply to numbered-reference targets and references only;
+they do not redefine legacy labels used by unrelated links.
 
 ## Target Definition and Example
 
-Targets use existing caption and label annotations. Numbered references require
-a captioned figure or table, with a unique label in the effective article.
+Figure and table targets use existing caption and label annotations. Numbered
+references require a captioned figure or table, or an appendix section, with a
+unique label in the effective article.
 Unlabeled captioned figures and tables still participate in their counters.
-The proposed authoring form is:
+The authoring form is:
 
 ```dox
 #+CAPTION: BoKから要求・設計へ展開する流れ
@@ -55,7 +55,7 @@ their target or refer to it more than once. Authors do not write the number.
 ASCII identifiers such as `fig-knowledge-flow` and `tab-knowledge-constraints`
 are recommended examples, not restrictions excluding Unicode identifiers.
 
-## Planned Caption and Reference Locale Contract
+## Caption and Reference Locale Contract
 
 The existing selected output locale controls the display kind name in both
 captions and numbered references: `ja` uses `図`/`表`; `en` uses
@@ -63,36 +63,74 @@ captions and numbered references: `ja` uses `図`/`表`; `en` uses
 neither translated nor changed. Caption prose and automatic counter values
 remain unchanged.
 
-This planned behavior also applies to existing captioned figures/tables without
+This behavior also applies to existing captioned figures/tables without
 `xref:[#label]` or target labels; localization must not depend on opting into
 the new reference grammar. The native PDF `--locale en` path must therefore
 localize automatic caption names even for a caption-only document.
 
 HTML and native LaTeX PDF use the same selected-locale policy. LuaLaTeX and
 UpLaTeX, standard and business formats, and local and Docker typesetting must
-agree. Existing absent/invalid-locale behavior is preserved and confirmed in
-NXR17-01; no new locale option, prose-based inference or environment-dependent
-fallback is introduced. Success must not require consumer-specific TeX injection,
-a PDF rewrite or manually written kind names. This is a proposed Phase 17
-contract, not a claim that current rendering already provides it.
+agree. When the PDF selector is absent, document locale filtering remains absent
+and existing rendering behavior is retained. Invalid, unsupported, and
+unavailable selectors keep their existing diagnostics; no new locale option,
+prose-based inference or environment-dependent fallback is introduced. Success
+must not require consumer-specific TeX injection, a PDF rewrite or manually
+written kind names. Current rendering has not yet implemented this contract.
 
 ## Compatibility and Failure Behavior
 
 The existing block macro `xref::target[label]` remains an ordinary hyperlink;
-it is distinct from the proposed inline numbered reference. Existing URL,
+it is distinct from the inline numbered reference. Existing URL,
 site, anchor, term and image syntax retains its meaning. Pure Markdown keeps
 its current CommonMark/GFM path. Explicit Enhanced Markdown consumption of Dox
 grammar must retain source-mode selection and receive compatibility coverage;
 no Markdown-specific shorthand is introduced here.
 
-Empty, duplicate or missing labels and references to non-figure/table or
-uncaptioned targets produce source-located input diagnostics. No fallback to
-literal target text or an unrelated counter is allowed. The planned behavior
-and diagnostic classification are developed in the
-[implementation specification](../notes/figure-table-cross-references.md);
-confirmed public diagnostic codes belong in the diagnostic specification.
+Empty or invalid labels, duplicate labels, missing targets, and references to
+non-numbered or uncaptioned targets produce source-located input diagnostics.
+No fallback to literal target text or an unrelated counter is allowed. The
+[diagnostic specification](structured-rendering-diagnostics.md) defines the codes
+and stage.
 
 ## Related Documents
 
 - [Phase 17 plan](../phase/phase-17.md)
 - [Structured rendering diagnostics](structured-rendering-diagnostics.md)
+
+## Appendix designation and section references
+
+A standalone `#+APPENDIX:` line immediately before the first top-level
+appendix heading starts the appendix region. It occurs at most once in the
+effective document; it requires a following top-level heading and applies to
+that heading and all subsequent top-level headings. A label annotation may
+follow the marker and immediately precede its heading. Subsequent appendix
+headings may likewise have a preceding `#+LABEL:` annotation. The heading
+syntax and blank-line title termination follow the existing source mode.
+
+```dox
+#+APPENDIX:
+#+LABEL: app-method
+* Method
+
+** Details
+
+See xref:[#app-method].
+```
+
+The top-level appendices are numbered A, B, ... (after Z, AA, AB, ...);
+descendants use their parent number and decimal child ordinal, e.g. A.1.
+The top-level heading and contents entry display `Appendix A: Method` in
+English and `付録A: Method` in Japanese. Descendant headings and contents
+entries display `A.1 Details`. A reference to the labeled top-level appendix
+displays `Appendix A` or `付録A`; a reference to a labeled descendant displays
+`A.1`. A section label follows the same validity and uniqueness rules as a
+numbered figure/table label. Labels designate targets; authors do not type
+numbers into titles. Ordinary non-appendix section references remain ordinary
+links and are not admitted as numbered references by this contract.
+
+Figure and table counters continue independently across the appendix boundary;
+they do not reset or acquire an appendix prefix. Captioned targets in
+appendices therefore participate in the same document-wide sequences as those
+in the main body. Documents without the marker retain their existing section
+numbering. Pure Markdown keeps its existing path; this grammar applies to Dox
+and explicitly selected Enhanced Markdown.

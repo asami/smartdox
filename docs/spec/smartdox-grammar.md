@@ -297,8 +297,9 @@ Supported image suffixes include `png`, `jpeg`, `jpg`, `gif`, and `pdf`.
 [[image/simple.png]]
 ```
 
-If a caption or label annotation immediately precedes an image, the image is
-treated as a figure.
+A caption annotation immediately preceding an image makes it a figure. A
+label without a caption currently leaves the image as an ordinary image; it
+does not create a numbered figure.
 
 ```dox
 #+CAPTION: Figure
@@ -590,3 +591,10 @@ Only stable syntax in this file is backed by parser implementation and tests.
 RDF-grounded terminology syntax, AST, and resolver semantics are stable Phase 2
 grammar. Display and speech projection remain Phase 3 work; RDF/JSON-LD and BoK
 occurrence output remain Phase 4 work; compatibility proof remains Phase 5 work.
+
+## Phase 17 planned extensions
+
+The confirmed [numbered-reference and appendix contract](figure-table-cross-reference-grammar.md)
+defines `xref:[#label]` and the `#+APPENDIX:` boundary for future implementation.
+These forms are not yet claimed as parser-supported by this current grammar.
+They preserve ordinary links and the existing Pure Markdown source mode.
