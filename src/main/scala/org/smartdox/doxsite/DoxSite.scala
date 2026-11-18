@@ -528,7 +528,7 @@ class DoxSite(
     val filtered = _filter_document_locale(context, dox, locale)
     val body = _document_body_dox(filtered)
     val rule = Dox2HtmlTransformer.Rule(isDocument = false, sectionBaseNumber = Some(2), isDefaultCss = false)
-    Consequence.from(Dox2HtmlTransformer(context, rule).transform(body)).foldConclusion(_.message).trim
+    Consequence.from(Dox2HtmlTransformer(context.withTargetI18NContext(locale), rule).transform(body)).foldConclusion(_.message).trim
   }
 
   private def _filter_document_locale(context: Context, dox: Dox, locale: Locale): Dox = {

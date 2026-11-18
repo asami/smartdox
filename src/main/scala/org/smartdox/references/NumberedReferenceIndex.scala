@@ -82,10 +82,12 @@ object NumberedReferenceIndex {
       targets :+= NumberedTarget(kind, number, label, location, node)
     }
 
-    def _walk_(node: Dox, depth: Int): Unit = {
-      val hidden = node.attribute("hidden").isDefined || node.attribute("aria-hidden").contains("true") ||
+    def _is_excluded_(node: Dox): Boolean =
+      node.attribute("hidden").isDefined || node.attribute("aria-hidden").contains("true") ||
         node.attribute("role").exists(x => x == "presentation" || x == "none")
-      if (!hidden) {
+
+    def _walk_(node: Dox, depth: Int): Unit = {
+      if (!_is_excluded_(node)) {
         val transparent = node.isInstanceOf[Fragment]
         val annotation = node.isInstanceOf[AppendixMarker] || node.isInstanceOf[SectionLabelMarker]
         if ((appendixpending || labelpending.nonEmpty) && !transparent && !annotation && !node.isInstanceOf[Section]) {
@@ -161,7 +163,8 @@ object NumberedReferenceIndex {
       }
     }
 
-    document.body.contents.foreach(x => _walk_(x, 0))
+    if (!_is_excluded_(document.body))
+      document.body.contents.foreach(x => _walk_(x, 0))
     if (appendixpending)
       _diagnostic_("document.syntax.invalid", "#+APPENDIX:", appendixlocation, "appendix-requires-top-level-section")
     labelpending.foreach(x => _diagnostic_("document.syntax.invalid", x.label, x.location, "label-requires-section"))

@@ -96,6 +96,10 @@ object LinkCollector {
         _glossary_links = _glossary_links.add(get_locale, p)
       }
 
+      override protected def enter_NumberedReference(p: NumberedReference): Unit = ()
+      override protected def enter_AppendixMarker(p: AppendixMarker): Unit = ()
+      override protected def enter_SectionLabelMarker(p: SectionLabelMarker): Unit = ()
+
       override protected def enter_Hyperlink(p: Hyperlink): Unit = {
         if (p.isLocalOrRelative || p.isSite)
           _scan_link(p, p.href)

@@ -24,6 +24,8 @@ import org.smartdox.generator.Context
 import org.smartdox.semanticweb.RdfTermDisplay
 import org.smartdox.transformer._
 import org.smartdox.metadata.web.JsonLd
+import org.smartdox.references.{NumberedReferenceIndex, NumberedTarget, NumberedTargetKind}
+import org.smartdox.diagnostics.{RenderingDiagnosticStage, StructuredRenderingDiagnostic, StructuredRenderingDiagnosticException}
 
 /*
  * @since   Nov.  3, 2020
@@ -53,6 +55,10 @@ class Dox2DomHtmlTransformer(
   private val _base_section_header = rule.sectionBaseNumber getOrElse 1 // H1
   private var _section_depth = 0
   private var _rdf_term_projection = RdfTermDisplay.Projection.empty
+  private var _numbered_index = NumberedReferenceIndex(Vector.empty, Vector.empty)
+  private var _anchor_nodes = Vector.empty[Dox]
+  private var _anchor_prefix = "dox-ref-"
+  private var _excluded_content = false
 
   def doxOut(p: Dox) = p match {
     case m: Document => documentOut(m)
@@ -62,11 +68,20 @@ class Dox2DomHtmlTransformer(
 
   def documentOut(d: Document) = {
     // println(s"Dox2DomHtmlTransform#documentOut: $d")
-    _rdf_term_projection = RdfTermDisplay.project(d, context.targetI18NContext.locale, rule.termRegistry)
+    val selected = context.targetI18NContextOption.map { i18n =>
+      val treecontext = context.doxContext.withI18NContext(i18n)
+      Dox.transformDocument(d, new LanguageFilterTransformer(treecontext))
+    }.getOrElse(d)
+    _numbered_index = NumberedReferenceIndex.build(selected) match {
+      case Right(index) => index
+      case Left(diagnostics) => throw new StructuredRenderingDiagnosticException(diagnostics.head)
+    }
+    _prepare_anchors(selected)
+    _rdf_term_projection = RdfTermDisplay.project(selected, context.targetI18NContext.locale, rule.termRegistry)
     val doc = _factory.document
-    val title = _title_inline(d.head)
-    val h = headOut(d.head)
-    val b = bodyOut(d.body, title)
+    val title = _title_inline(selected.head)
+    val h = headOut(selected.head)
+    val b = bodyOut(selected.body, title)
     val root = _factory.element("html")
     root.appendChild(h)
     root.appendChild(b)
@@ -128,6 +143,12 @@ class Dox2DomHtmlTransformer(
   }
 
   def bodyOut(p: Body, title: Option[Node]): Out = {
+    val previous = _excluded_content
+    _excluded_content = previous || _is_excluded(p)
+    try _body_out(p, title) finally _excluded_content = previous
+  }
+
+  private def _body_out(p: Body, title: Option[Node]): Out = {
     val t = title.map { x =>
       _count_up
       val level = _calc_h_level
@@ -136,7 +157,7 @@ class Dox2DomHtmlTransformer(
     }
     val attrs = p.attributeMap
     val children = _children(p)
-    val xs = t.toVector ++ children
+    val xs = t.toVector ++ _contents_navigation(p).toVector ++ children
     val article = create_element("article", xs)
     t.foreach { _ =>
       _count_down
@@ -217,6 +238,16 @@ class Dox2DomHtmlTransformer(
   }
 
   private def _dox(p: Dox): Node = {
+    val previous = _excluded_content
+    _excluded_content = previous || _is_excluded(p)
+    try _convert_dox(p) finally _excluded_content = previous
+  }
+
+  private def _is_excluded(p: Dox): Boolean =
+    p.attribute("hidden").isDefined || p.attribute("aria-hidden").contains("true") ||
+      p.attribute("role").exists(x => x == "presentation" || x == "none")
+
+  private def _convert_dox(p: Dox): Node = {
     import Dox2DomHtmlTransformer.Rule._
     rule.convert(_rule_context, p).map {
       case CompleteConversion(r) => r
@@ -246,6 +277,9 @@ class Dox2DomHtmlTransformer(
 
   private def _dox_node(p: Dox): Node = p match {
     case EmptyDox => _factory.empty()
+    case _: AppendixMarker => _factory.empty()
+    case _: SectionLabelMarker => _factory.empty()
+    case m: NumberedReference => _numbered_reference(m)
     case m: Fragment => _fragment(m)
     case m: Head => _head(m)
     case m: Body => _node(m)
@@ -281,6 +315,7 @@ class Dox2DomHtmlTransformer(
 
   private def _inline(p: Inline): Node = p match {
     case m: Text => _factory.text(m.contents)
+    case m: NumberedReference => _numbered_reference(m)
     case m: I18NFragment => _inline(m.distillInline(context.targetI18NContext.locale))
     case InlineMacro("site", target, _, _) => _site_link(target)
     case m => _node(p)
@@ -299,10 +334,15 @@ class Dox2DomHtmlTransformer(
     _factory.element("head", attrs, children)
   }
 
-  private def _node(p: Dox): Node =
-    p.getHtmlTag.map(tag =>
-      _factory.element(tag, p.attributeMap, p.elements.map(_dox))
-    ).getOrElse(RAISE.noReachDefect(s"$p"))
+  private def _node(p: Dox): Node = {
+    val previous = _excluded_content
+    _excluded_content = previous || _is_excluded(p)
+    try {
+      p.getHtmlTag.map(tag =>
+        _factory.element(tag, p.attributeMap, p.elements.map(_dox))
+      ).getOrElse(RAISE.noReachDefect(s"$p"))
+    } finally _excluded_content = previous
+  }
 
   private def _section(p: Section): Node = {
     _count_up
@@ -312,7 +352,7 @@ class Dox2DomHtmlTransformer(
     val cs = p.elements.map(_dox)
     val xs = h +: cs
     _count_down
-    _factory.element(tag, attrs, xs)
+    _with_anchor(p, _factory.element(tag, attrs, xs))
   }
 
   private def _hyperlink(p: Hyperlink): Node = {
@@ -341,17 +381,14 @@ class Dox2DomHtmlTransformer(
   }
 
   private def _figure(p: Figure): Node = {
-    val img = _factory.element("IMG",
-      ListUtils.buildTupleList(
-        List("src" -> p.img.src.toString),
-        List("alt" -> (p.img.alt orElse Dox.getText(p.caption.contents)))
-      )
-    )
+    val attrs = p.img.attributeMap.toMap + ("src" -> p.img.src.toString) ++
+      (p.img.alt orElse Dox.getText(p.caption.contents)).map("alt" -> _)
+    val img = _factory.element("IMG", attrs)
     val caption = _factory.element(
       "FIGCAPTION",
-      _inline(p.caption.contents)
+      _caption_content(p, p.caption.contents)
     )
-    _factory.element("FIGURE", List(img, caption))
+    _with_anchor(p, _factory.element("FIGURE", p.attributeMap.toMap, List(img, caption)))
   }
 
   private def _table(p: Table): Node = {
@@ -360,13 +397,13 @@ class Dox2DomHtmlTransformer(
     val tfoot = _tfoot(p)
     val tbody = _tbody(p)
     val elements: List[Node] = List(caption, thead, tfoot).flatten :+ tbody
-    _factory.element("TABLE", elements)
+    _with_anchor(p, _factory.element("TABLE", p.attributeMap.toMap, elements))
   }
 
   private def _caption(p: Table): Option[Node] = {
     val a = p.caption.map(_.contents) orElse p.label.map(x => List(Dox.text(x)))
     a map { x =>
-      _factory.element("CAPTION", _dox(x))
+      _factory.element("CAPTION", _caption_content(p, x))
     }
   }
 
@@ -400,6 +437,99 @@ class Dox2DomHtmlTransformer(
     case m: TH => _factory.element("TH", p.contents.map(_dox))
   }
 
+  private def _numbered_target(p: Dox): Option[NumberedTarget] =
+    _numbered_index.targets.find(x => (x.node.asInstanceOf[AnyRef] eq p.asInstanceOf[AnyRef]) &&
+      x.kind != NumberedTargetKind.Invalid && x.kind != NumberedTargetKind.Unnumbered)
+
+  private def _prepare_anchors(document: Document): Unit = {
+    def _walk_(node: Dox): Vector[Dox] = {
+      if (_is_excluded(node)) Vector.empty else Vector(node) ++ node.elements.toVector.flatMap(_walk_)
+    }
+    def _all_nodes_(node: Dox): Vector[Dox] =
+      Vector(node) ++ node.elements.toVector.flatMap(_all_nodes_)
+    val nodes = _walk_(document.body)
+    val reserved = _all_nodes_(document).flatMap(_.attribute("id")) ++ _numbered_index.targets.flatMap(_.label)
+    var prefix = "dox-ref-"
+    while (reserved.exists(_.startsWith(prefix))) prefix += "x"
+    _anchor_prefix = prefix
+    val sections = if (_numbered_index.targets.exists(_.kind == NumberedTargetKind.Appendix))
+      nodes.collect { case x: Section => x } else Vector.empty
+    val targets = _numbered_index.targets.filter(x => x.kind != NumberedTargetKind.Invalid &&
+      x.kind != NumberedTargetKind.Unnumbered).map(_.node)
+    _anchor_nodes = (sections ++ targets).foldLeft(Vector.empty[Dox]) { (result, node) =>
+      if (result.exists(x => x.asInstanceOf[AnyRef] eq node.asInstanceOf[AnyRef])) result else result :+ node
+    }
+  }
+
+  private def _anchor_id(p: Dox): Option[String] = {
+    val index = _anchor_nodes.indexWhere(x => x.asInstanceOf[AnyRef] eq p.asInstanceOf[AnyRef])
+    if (index < 0) None
+    else {
+      val label = _numbered_target(p).flatMap(_.label)
+      val suffix = label.map(x => "l" + x.iterator.map(c => f"${c.toInt}%04x").mkString).
+        getOrElse("u" + (index + 1).toString)
+      Some(_anchor_prefix + suffix)
+    }
+  }
+
+  private def _with_anchor(p: Dox, node: Node): Node = _anchor_id(p).map { id =>
+    _factory.fragment(List(_factory.element("a", Map("id" -> id)), node))
+  }.getOrElse(node)
+
+  private def _contents_navigation(body: Body): Option[Node] = {
+    if (!_numbered_index.targets.exists(_.kind == NumberedTargetKind.Appendix)) None
+    else {
+      def _sections_(nodes: List[Dox]): List[Section] = nodes.flatMap {
+        case section: Section if _anchor_id(section).nonEmpty => List(section)
+        case _: Section => Nil
+        case fragment: Fragment => _sections_(fragment.contents)
+        case _ => Nil
+      }
+      def _list_(sections: List[Section]): Node = _factory.element("ol", sections.map { section =>
+        val prefix = _numbered_target(section).map(x => _display_number(x) +
+          (if (x.kind == NumberedTargetKind.Appendix) ": " else " ")).getOrElse("")
+        val title = prefix + Dox.toText(section.title)
+        val link = _factory.element("a", Map("href" -> ("#" + _anchor_id(section).getOrElse(""))), _factory.text(title))
+        val children = _sections_(section.contents)
+        val items = if (children.isEmpty) List(link) else List(link, _list_(children))
+        _factory.element("li", items)
+      })
+      val label = if (context.targetI18NContext.locale.getLanguage == "ja") "目次" else "Contents"
+      Some(_factory.element("nav", Map("aria-label" -> label), List(_list_(_sections_(body.contents)))))
+    }
+  }
+
+  private def _display_number(p: NumberedTarget): String = {
+    val japanese = context.targetI18NContext.locale.getLanguage == "ja"
+    p.kind match {
+      case NumberedTargetKind.Figure => if (japanese) "図" + p.number else "Figure " + p.number
+      case NumberedTargetKind.Table => if (japanese) "表" + p.number else "Table " + p.number
+      case NumberedTargetKind.Appendix => if (japanese) "付録" + p.number else "Appendix " + p.number
+      case _ => p.number
+    }
+  }
+
+  private def _numbered_reference(p: NumberedReference): Node = {
+    if (_excluded_content) return _factory.empty()
+    val resolved = _numbered_index.references.find(x => x.reference.asInstanceOf[AnyRef] eq p.asInstanceOf[AnyRef])
+    val target = resolved.map(_.target).flatMap(x => _anchor_id(x.node).map(id => (x, id)))
+    target.map { case (numbered, id) =>
+      _factory.element("a", Map("href" -> ("#" + id)), _factory.text(_display_number(numbered)))
+    }.getOrElse {
+      throw new StructuredRenderingDiagnosticException(StructuredRenderingDiagnostic(
+        code = "document.reference.undefined", stage = RenderingDiagnosticStage.Parse,
+        sourceIdentity = p.location.flatMap(_.uri).map(_.toString), line = p.location.flatMap(_.line),
+        column = p.location.flatMap(_.offset), tokenContext = Some(p.target),
+        cause = "reference-requires-document-context", terminal = true, retryable = false
+      ))
+    }
+  }
+
+  private def _caption_content(p: Dox, contents: List[Inline]): Node = {
+    val prefix = _numbered_target(p).map(x => _display_number(x) + ": ").getOrElse("")
+    _factory.fragment(List(_factory.text(prefix), _inline(contents)))
+  }
+
   private def _count_up {
     _section_depth = _section_depth + 1
   }
@@ -411,7 +541,8 @@ class Dox2DomHtmlTransformer(
   private def _make_h(p: Section): Node = {
     val level = _calc_h_level
     val tag = s"h${level}"
-    _factory.element(tag, _inline(p.title))
+    val prefix = _numbered_target(p).map(x => _display_number(x) + (if (x.kind == NumberedTargetKind.Appendix) ": " else " ")).getOrElse("")
+    _factory.element(tag, _factory.fragment(List(_factory.text(prefix), _inline(p.title))))
   }
 
   private def _calc_h_level: Int = _section_depth + _base_section_header - 1

@@ -28,7 +28,8 @@ import org.smartdox.transformers.LanguageFilterTransformer
 /*
  * @since   Aug. 30, 2026
  *  version Sep. 14, 2026
- * @version Oct.  6, 2026
+ *  version Oct.  6, 2026
+ * @version Nov. 18, 2026
  * @author  ASAMI, Tomoharu
  */
   class DoxSiteBuilder(
@@ -304,7 +305,8 @@ import org.smartdox.transformers.LanguageFilterTransformer
         DoxSiteArticleMedia.projectArticleHeader(Dox.toDocument(filtered), node.pathnameRelative, locale, articleMediaProjection)
       }
       val htmlrule = Dox2HtmlTransformer.Rule.noCss
-      val s = Consequence.from(Dox2HtmlTransformer(gcontext, htmlrule).transform(dox)).
+      val rendercontext = rule.targetLocale.fold(gcontext)(gcontext.withTargetI18NContext)
+      val s = Consequence.from(Dox2HtmlTransformer(rendercontext, htmlrule).transform(dox)).
         foldConclusion(_.message)
       val data = Realm.StringData(s)
       val name = StringUtils.changeSuffix(p.name.name, "html")
