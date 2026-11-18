@@ -336,10 +336,31 @@ Primary reference:
 - [Registration journal](../journal/2026/11/2026-11-09-numbered-cross-reference-phase-registration.md)
 - [Caption locale requirement](../journal/2026/11/2026-11-09-figure-table-caption-locale-plan.md)
 
+### Phase 18: SmartDox Stabilization
+
+Status: planned.
+
+Purpose:
+
+- reconcile accumulated defects and freeze one bounded stabilization batch, retaining original finding identities and already-repaired regression baselines;
+- disposition the registered technical-guide parser candidates STAB18-C01/C02, including overlap with the existing URL incident and explicit Goldenport scope before any repair admission;
+- close PDF input readers deterministically on successful and exceptional paths (HYG-PDF-INPUT-SOURCE-CLOSE-001);
+- accept valid hyperlink destinations containing literal `~` without requiring author-side URL rewriting;
+- preserve destinations through the common parser/model, HTML and native LaTeX PDF while retaining ordinary inline markup and malformed-link diagnostics; and
+- prove the original KnowledgeHub reference-link case through an actual Cozy PDF consumer fixture.
+
+Primary reference:
+
+- [Phase 18](../phase/phase-18.md)
+- [Phase 18 checklist](../phase/phase-18-checklist.md)
+- [Stabilization scope and inventory](../journal/2026/11/2026-11-18-phase18-stabilization-scope.md)
+- [Incident and registration](../journal/2026/11/2026-11-18-literal-url-tilde-phase-registration.md)
+
 ## Current Priority
 
-DEV-007 is registered as PLANNED Phase 17. No Phase is activated by this
-registration; Phase 16 retains its independent consumer-acceptance scope.
+DEV-007/DEV-008 remain registered as PLANNED Phase 17; DEV-009 is registered
+as PLANNED Phase 18. This registration activates no Phase and changes no
+existing priority; Phase 16 retains its independent consumer-acceptance scope.
 
 Phase 7 is closed by Step commit
 `496fa8c1af8ef2e75d473f4b05c25061397fb5d8` (`Phase 7: complete generic
@@ -437,3 +458,7 @@ fixture execution.
 | DEV-006 | `docs/journal/2026/09/2026-09-09-phase-15-cozy-consumer-acceptance-deferral.md` | Prove actual Cozy BoK fixture consumption of the unchanged direct DoxSite projection, with SmartDox and Cozy initially frozen for an explicitly invoked cross-repository acceptance Phase. | ADOPTED | [Phase 16](../phase/phase-16.md) | PLANNED |
 | DEV-007 | [2026-11-09 registration](../journal/2026/11/2026-11-09-numbered-cross-reference-phase-registration.md) | Add same-article numbered figure/table references with shared resolution, locale-driven caption/reference kind names (including caption-only figures/tables), HTML/LaTeX projection and actual Cozy consumer acceptance. | NEW_PHASE | [Phase 17](../phase/phase-17.md) | PLANNED |
 | DEV-008 | [2026-11-11 appendix request](../journal/2026/11/2026-11-11-appendix-numbering-development-candidate.md) | Add semantic appendix designation, automatic appendix numbering and consistent HTML/LaTeX headings, contents and references through Cozy. | ADOPTED | [Phase 17](../phase/phase-17.md) | PLANNED |
+| DEV-009 | [URL incident](../journal/2026/11/2026-11-18-literal-url-tilde-phase-registration.md); [stabilization scope](../journal/2026/11/2026-11-18-phase18-stabilization-scope.md) | Stabilize existing SmartDox behavior through a frozen accumulated-defect batch; initially preserve literal/encoded hyperlink URLs through native HTML/PDF and actual Cozy acceptance. | NEW_PHASE | [Phase 18](../phase/phase-18.md) | PLANNED |
+| HYG-PDF-INPUT-SOURCE-CLOSE-001 | [Phase 13 PDF input finding](../journal/2026/09/2026-09-08-pdf-input-source-hygiene.md); [current inventory](../journal/2026/11/2026-11-18-phase18-stabilization-scope.md) | Close PDF input readers deterministically on success and failure while retaining UTF-8, parser and diagnostic behavior; tracked as STAB18-B02. | ADOPTED | [Phase 18](../phase/phase-18.md) | PLANNED — REPAIR UNSTARTED |
+| STAB18-C01 | [Technical-guide parser investigation](../journal/2026/11/2026-11-18-technical-guide-parser-phase18-candidates.md) | Preserve the prose/inline-macro boundary for colon-space followed by an Org-style link; shared CBD/Executable Specification candidate, compared with STAB18-B01 before repair admission. | CANDIDATE | [Phase 18](../phase/phase-18.md) | REGISTERED — BATCH ADMISSION PENDING |
+| STAB18-C02 | [Technical-guide parser investigation](../journal/2026/11/2026-11-18-technical-guide-parser-phase18-candidates.md) | Preserve literal source-block content including Scala `<-`; reconcile verbatim registration/property-line precedence and explicitly freeze SmartDox/Goldenport dependency ownership. | CANDIDATE | [Phase 18](../phase/phase-18.md) | REGISTERED — BATCH ADMISSION PENDING |
