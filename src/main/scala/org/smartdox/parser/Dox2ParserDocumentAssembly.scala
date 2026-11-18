@@ -22,13 +22,34 @@ private[parser] final class Dox2ParserDocumentAssembly(context: ParseContext) {
   private implicit val _date_time_context: DateTimeContext = context.dateTimeContext
 
   def apply(blocks: LogicalBlocks): ParseResult[Document] = {
-    val xs = _blocks(context, blocks)
+    val xs = _blocks(context, blocks).flatMap(_lift_trailing_annotations)
     // println(s"Dox2Parser#apply ${blocks} => $xs")
     val a = _create(xs)
     if (context.isResolve)
       a.map(_resolve)
     else
       a
+  }
+
+  // Logical section parsing can attach an annotation immediately preceding the
+  // next heading to the end of the previous section. Lift it to the enclosing
+  // sequence so later locale filtering cannot discard the following boundary.
+  private def _lift_trailing_annotations(p: Dox): Vector[Dox] = p match {
+    case m: Section =>
+      val contents = m.contents.toVector.flatMap(_lift_trailing_annotations)
+      val (trailing, retained) = contents.reverse.span(_is_section_annotation)
+      Vector(m.copy(contents = retained.reverse.toList)) ++ trailing.reverse
+    case m: Fragment =>
+      val contents = m.contents.toVector.flatMap(_lift_trailing_annotations)
+      val (trailing, retained) = contents.reverse.span(_is_section_annotation)
+      val prefix = if (retained.isEmpty) Vector.empty else Vector(m.copy(contents = retained.reverse.toList))
+      prefix ++ trailing.reverse
+    case m => Vector(m)
+  }
+
+  private def _is_section_annotation(p: Dox): Boolean = p match {
+    case _: AppendixMarker | _: SectionLabelMarker => true
+    case _ => false
   }
 
   private def _create(ps: Vector[Dox]) = {
@@ -270,7 +291,10 @@ private[parser] final class Dox2ParserDocumentAssembly(context: ParseContext) {
     val dox = _blocks(ctx, p.blocks)
     val level = ctx.level
     val title = List(_to_dox(p.title))
-    Section(title, dox.toList, level)
+    val location = p.location.map { location =>
+      ctx.config.file.fold(location)(location.complementLocation)
+    }
+    Section(title, dox.toList, level, location = location)
   }
 
   private def _to_dox(p: I18NElement) = toInline(context.config, p) // Text(p.toI18NString.en) // TODO
@@ -308,6 +332,8 @@ private[parser] final class Dox2ParserDocumentAssembly(context: ParseContext) {
     val ttc = context.treeTransformerContext
     val drc = DoxResolver.Context(context)
     val resolver = new Resolver(ttc, drc)
-    Dox.transformDocument(p, resolver)
+    val resolved = Dox.transformDocument(p, resolver)
+    val contents = resolved.body.contents.toVector.flatMap(_lift_trailing_annotations)
+    resolved.copy(body = resolved.body.copy(contents = contents.toList))
   }
 }

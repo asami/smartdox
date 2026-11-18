@@ -156,7 +156,10 @@ object Dox2Parser {
     def withMarkdownMode(p: Config.MarkdownMode): Config = {
       val config = copy()
       config._markdown_mode = p
-      config
+      if (p == Config.MarkdownMode.Enhanced)
+        config.copy(linesConfig = config.linesConfig.withInlineConfig(config.linesConfig.inlineConfig._with_numbered_references))
+      else
+        config
     }
 
     def withDoxStyle(p: Config.DoxStyle): Config =
@@ -165,10 +168,13 @@ object Dox2Parser {
           linesConfig = linesConfig.withInlineConfig(_inline_config(DoxInlineParser.Config.smartdox)),
           style = Config.DoxStyle.SmartDox
         )
-        case Config.DoxStyle.Markdown => copy(
-          linesConfig = linesConfig.withInlineConfig(_inline_config(DoxInlineParser.Config.markdown)),
-          style = Config.DoxStyle.Markdown
-        )
+        case Config.DoxStyle.Markdown =>
+          val inline = _inline_config(DoxInlineParser.Config.markdown)
+          val selected = if (_markdown_mode == Config.MarkdownMode.Enhanced) inline._with_numbered_references else inline
+          copy(
+            linesConfig = linesConfig.withInlineConfig(selected),
+            style = Config.DoxStyle.Markdown
+          )
         case Config.DoxStyle.OrgMode => copy(
           linesConfig = linesConfig.withInlineConfig(_inline_config(DoxInlineParser.Config.orgmode)),
           style = Config.DoxStyle.OrgMode
@@ -218,7 +224,7 @@ object Dox2Parser {
       false,
       true,
       Config.blocksConfig,
-      DoxLinesParser.Config.default,
+      DoxLinesParser.Config.default.withInlineConfig(DoxInlineParser.Config.default._with_numbered_references),
       None,
       DoxStyle.SmartDox
     )

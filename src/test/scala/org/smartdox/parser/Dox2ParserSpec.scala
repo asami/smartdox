@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.goldenport.scalatest.ScalazMatchers
 import org.goldenport.parser.{LogicalLine, LogicalParagraph, ParseLocation}
 import org.smartdox.diagnostics.{RenderingDiagnosticStage, StructuredRenderingDiagnosticException}
-import org.smartdox.{Dfn, Div, Document, Dox, Hyperlink, InlineMacro, NoTerm, Program, ReferenceImg, Span, Term}
+import org.smartdox.{AppendixMarker, Dfn, Div, Document, Dox, Figure, Hyperlink, InlineMacro, NoTerm, NumberedReference, Program, ReferenceImg, Section, SectionLabelMarker, Span, Table, Term}
 
 /*
  * @since   Oct. 14, 2018
@@ -28,6 +28,178 @@ import org.smartdox.{Dfn, Div, Document, Dox, Hyperlink, InlineMacro, NoTerm, Pr
  */
 @RunWith(classOf[JUnitRunner])
 class Dox2ParserSpec extends AnyWordSpec with Matchers with ScalazMatchers with GivenWhenThen with UseDox2Parser {
+  "figure annotations" should {
+    "retain a label with its caption in either annotation order" in {
+      Given("captioned images with a label before or after the caption")
+      val sources = Vector(
+        "#+CAPTION: Flow\n#+LABEL: fig-flow\n[[image/flow.png]]",
+        "#+LABEL: fig-flow\n#+CAPTION: Flow\n[[image/flow.png]]"
+      )
+
+      When("the SmartDox line parser reads each image")
+      val figures = sources.map { source =>
+        val parsed = Dox2Parser.parse("Title\n=====\n\n# Body\n\n" + source + "\n")
+        _nodes(parsed).collectFirst { case m: Figure => m }.get
+      }
+
+      Then("both figures preserve the caption and target label")
+      figures.foreach { figure =>
+        figure.label shouldBe Some("fig-flow")
+        figure.caption.toText shouldBe "Flow"
+        figure.caption.location should not be empty
+        figure.location should not be empty
+      }
+    }
+
+    "preserve the source identity of a labeled target" in {
+      Given("a named source containing a labeled captioned image")
+      val source = "Title\n=====\n\n# Body\n\n#+CAPTION: Flow\n#+LABEL: fig-flow\n[[image/flow.png]]\n"
+
+      When("the parser reads the named document")
+      val parsed = Dox2Parser.parseWithFilename("source.dox", source)
+      val figure = _nodes(parsed).collectFirst { case m: Figure => m }.get
+
+      Then("the target and caption locations retain the source identity and lines")
+      figure.location.flatMap(_.uri).map(_.toString) shouldBe Some("source.dox")
+      figure.location.flatMap(_.line) should not be empty
+      figure.caption.location.flatMap(_.uri).map(_.toString) shouldBe Some("source.dox")
+    }
+
+    "keep a label-only image as an ordinary image" in {
+      Given("an image with a label but no caption")
+      val source = "#+LABEL: fig-flow\n[[image/flow.png]]"
+
+      When("the SmartDox line parser reads it")
+      val parsed = Dox2Parser.parse("Title\n=====\n\n# Body\n\n" + source + "\n")
+
+      Then("it does not create a numbered figure")
+      _nodes(parsed).collect { case m: Figure => m } shouldBe empty
+      val images = _nodes(parsed).collect { case m: ReferenceImg => m }
+      images should not be empty
+      images.head.getId.map(_.id) shouldBe Some("fig-flow")
+    }
+  }
+
+  "table annotations" should {
+    "retain the caption and label locations in either annotation order" in {
+      Given("a captioned and labeled table")
+      val sources = Vector(
+        "#+CAPTION: Flow\n#+LABEL: tab-flow\n| Name |\n| --- |\n| Value |",
+        "#+LABEL: tab-flow\n#+CAPTION: Flow\n| Name |\n| --- |\n| Value |"
+      )
+
+      When("the SmartDox line parser reads each table")
+      val tables = sources.map { source =>
+        val parsed = Dox2Parser.parse("Title\n=====\n\n# Body\n\n" + source + "\n")
+        _nodes(parsed).collectFirst { case m: Table => m }.get
+      }
+
+      Then("the label and caption remain available with source locations")
+      tables.foreach { table =>
+        table.label shouldBe Some("tab-flow")
+        table.caption.map(_.toText) shouldBe Some("Flow")
+        table.location should not be empty
+        table.caption.flatMap(_.location) should not be empty
+      }
+    }
+  }
+
+  "appendix annotations" should {
+    "retain markers before the first section and after an ordinary section" in {
+      Given("appendix annotations at the document start and after main-body content")
+      val sources = Vector(
+        "#+APPENDIX:\n#+LABEL: app-method\n* Method\n\nText.\n",
+        "* Main\n\nText.\n\n#+APPENDIX:\n#+LABEL: app-method\n* Method\n\nText.\n"
+      )
+
+      When("the Org-mode document parser builds its logical section hierarchy")
+      val nodes = sources.map(source => _nodes(Dox2Parser.parse(Dox2Parser.Config.orgmode, source)))
+
+      Then("the appendix marker and section label precede the intended heading in document order")
+      nodes.foreach { document =>
+        val marker = document.indexWhere(_.isInstanceOf[AppendixMarker])
+        val label = document.indexWhere(_.isInstanceOf[SectionLabelMarker])
+        val heading = document.indexWhere {
+          case m: Section => m.titleName == "Method"
+          case _ => false
+        }
+        marker should be >= 0
+        label should be > marker
+        heading should be > label
+        document(label).asInstanceOf[SectionLabelMarker].label shouldBe "app-method"
+        document(marker).location should not be empty
+        document.collectFirst { case m: Section if m.titleName == "Main" => m }.foreach { main =>
+          _nodes(main).exists(_.isInstanceOf[AppendixMarker]) shouldBe false
+        }
+      }
+    }
+  }
+
+  "numbered references in annotations" should {
+    "retain authored columns in caption and title values" in {
+      Given("caption and title annotations with whitespace and Japanese text before an unresolved reference")
+      val lines = Vector("#+CAPTION:   前xref:[#missing]", "#+TITLE:  前xref:[#missing]")
+
+      When("each annotation is parsed with its source location")
+      val annotations = lines.map { line =>
+        val input = LogicalLine(line, Some(ParseLocation(Some(new java.net.URI("source.dox")), Some(7), Some(1))))
+        DoxLinesParser.AnnotationMark.get(DoxLinesParser.Config.smartdox, input).get
+      }
+
+      Then("the references retain the authored column and source")
+      annotations.zip(lines).foreach { case (annotation, line) =>
+        val content = annotation match {
+          case m: DoxLinesParser.CaptionAnnotation => m.caption
+          case m: DoxLinesParser.TitleAnnotation => List(m.title)
+          case other => fail(s"Unexpected annotation: $other")
+        }
+        val reference = content.toVector.flatMap(_nodes).collectFirst { case m: NumberedReference => m }.get
+        reference.location.flatMap(_.uri).map(_.toString) shouldBe Some("source.dox")
+        reference.location.flatMap(_.line) shouldBe Some(7)
+        reference.location.flatMap(_.offset) shouldBe Some(line.indexOf("xref:") + 1)
+        val document = org.smartdox.Document(org.smartdox.Head(), org.smartdox.Body(List(org.smartdox.Paragraph(List(reference)))))
+        val diagnostic = org.smartdox.references.NumberedReferenceIndex.build(document).swap.toOption.get.head
+        diagnostic.code shouldBe "document.reference.undefined"
+        diagnostic.column shouldBe Some(line.indexOf("xref:") + 1)
+        diagnostic.terminal shouldBe true
+      }
+    }
+  }
+
+  "numbered references in table cells" should {
+    "retain the reference and its source column" in {
+      Given("a named document with Japanese text adjacent to a reference in a table cell")
+      val source = "Title\n=====\n\n# Body\n\n| 前xref:[#fig]後 |\n"
+
+      When("the document parser reads the table")
+      val parsed = Dox2Parser.parseWithFilename("source.dox", source)
+      val reference = _nodes(parsed).collectFirst { case m: NumberedReference => m }.get
+
+      Then("the reference retains its target and authored position")
+      reference.target shouldBe "#fig"
+      reference.location.flatMap(_.uri).map(_.toString) shouldBe Some("source.dox")
+      reference.location.flatMap(_.line) shouldBe Some(6)
+      reference.location.flatMap(_.offset) shouldBe Some(4)
+    }
+  }
+
+  "numbered references in source modes" should {
+    "recognize Dox and explicitly Enhanced Markdown without changing pure Markdown" in {
+      Given("the same reference in supported and pure Markdown source modes")
+      val source = "# Body\n\n前xref:[#fig]後\n"
+
+      When("each configured document parser reads the source")
+      val dox = Dox2Parser.parse(Dox2Parser.Config.default, source)
+      val enhanced = Dox2Parser.parseWithFilename(Dox2Parser.Config.enhancedMarkdown, "article.md", source)
+      val pure = Dox2Parser.parseWithFilename(Dox2Parser.Config.pureMarkdown, "article.md", source)
+
+      Then("only the Dox and explicitly enhanced paths create numbered nodes")
+      _nodes(dox).collect { case m: NumberedReference => m.target } shouldBe Vector("#fig")
+      _nodes(enhanced).collect { case m: NumberedReference => m.target } shouldBe Vector("#fig")
+      _nodes(pure).collect { case m: NumberedReference => m } shouldBe empty
+    }
+  }
+
   "inline tag pipeline" should {
     "report the filename-aware active delimiter through the structured parse diagnostic" in {
       Given("a filename-aware SmartDox input with an unsupported unclosed tilde delimiter")

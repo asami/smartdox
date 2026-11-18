@@ -1003,6 +1003,7 @@ object Dox extends UseDox {
         case m: Underline => m.copy(location = Some(p))
         case m: Code => m.copy(location = Some(p))
         case m: InlineMacro => m.copy(location = Some(p))
+        case m: NumberedReference => m.copy(location = Some(p))
         case m: Pre => m.copy(location = Some(p))
         case m: Ul => m.copy(location = Some(p))
         case m: Ol => m.copy(location = Some(p))

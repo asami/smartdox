@@ -99,7 +99,9 @@ object DoxInlineParser {
   ) extends ParseConfig {
     private var _resource_origin: ResourceOrigin = ResourceOrigin.Absent
     private var _source_identity: Option[String] = None
+    private var _numbered_reference_enabled: Boolean = false
     private var _token_context: Option[String] = None
+    private var _reference_offset: Int = 0
     def copy(
       isDebug: Boolean = this.isDebug,
       isLocation: Boolean = this.isLocation,
@@ -111,12 +113,25 @@ object DoxInlineParser {
       val result = Config(isDebug, isLocation, markdown, orgmode, asciidoc, location)
       result._resource_origin = _resource_origin
       result._source_identity = _source_identity
+      result._numbered_reference_enabled = _numbered_reference_enabled
       result._token_context = _token_context
+      result._reference_offset = _reference_offset
       result
     }
 
-    def withLocation(p: Option[ParseLocation]): Config =
-      copy(location = p)
+    private[parser] def _with_reference_offset(p: Int): Config = {
+      val result = copy()
+      result._reference_offset = p
+      result
+    }
+    private[parser] def _reference_offset_value: Int = _reference_offset
+
+    def withLocation(p: Option[ParseLocation]): Config = {
+      val location = p.map { location =>
+        _source_identity.fold(location)(x => location.complementLocation(new URI(x)))
+      }
+      copy(location = location)
+    }
     def withLocation(p: ParseLocation): Config = withLocation(p.toOption)
 
     def withResourceRoot(p: Path): Config = {
@@ -162,7 +177,14 @@ object DoxInlineParser {
     def useUnderscore: Boolean = markdown.isItalic || markdown.isItalic2 || orgmode.isUnderline
     def useBackQuote: Boolean = markdown.isBackQuote
     def useTilde: Boolean = orgmode.isVerbatim
-    def useColon: Boolean = asciidoc.isInlineMacro
+    private[parser] def _with_numbered_references: Config = {
+      val result = copy()
+      result._numbered_reference_enabled = true
+      result
+    }
+    private[parser] def _accept_inline_macro(name: String): Boolean =
+      asciidoc.isInlineMacro || (_numbered_reference_enabled && name == "xref")
+    def useColon: Boolean = asciidoc.isInlineMacro || _numbered_reference_enabled
     def useEqual: Boolean = orgmode.isCode
     def usePlus: Boolean = orgmode.isStrikeThrough
     def useSlash: Boolean = orgmode.isItalic
@@ -739,14 +761,15 @@ object DoxInlineParser {
 
     private def _inline_macro_state(evt: CharEvent): DoxInlineParseState = {
       val (prefix, name) = DoxInlineParserInlineMacro.splitName(cs)
-      if (name.isEmpty)
+      if (name.isEmpty || !config._accept_inline_macro(name))
         character_State(evt.c)
       else {
         val base = prefix match {
           case Some(s) if s.nonEmpty => copy(doxes = doxes :+ Text(s), cs = Vector.empty, isInSpace = false)
           case _ => copy(cs = Vector.empty, isInSpace = false)
         }
-        SkipOneState(config, InlineMacroState(config, base, name), '[')
+        val macroconfig = _macro_config(evt, name, 0)
+        SkipOneState(config, InlineMacroState(macroconfig, base, name), '[')
       }
     }
 
@@ -759,9 +782,22 @@ object DoxInlineParser {
           case Some(s) if s.nonEmpty => copy(doxes = doxes :+ Text(s), cs = Vector.empty, isInSpace = false)
           case _ => copy(cs = Vector.empty, isInSpace = false)
         }
-        InlineMacroState(config, base, name)
+        val macroconfig = _macro_config(evt, name, 1)
+        InlineMacroState(macroconfig, base, name)
       }
     }
+
+    private def _macro_config(evt: CharEvent, name: String, bracketoffset: Int): Config =
+      if (name != "xref") config
+      else {
+        val origin = config.location
+        val line = evt.location.line.map(x => origin.flatMap(_.line).getOrElse(1) + x - 1)
+        val column = evt.location.offset.map(x =>
+          origin.flatMap(_.offset).getOrElse(1) + config._reference_offset_value + x - name.length - bracketoffset - 1
+        )
+        val location = ParseLocation(origin.flatMap(_.uri), line, column)
+        config.withLocation(Some(location))
+      }
 
     override protected def space_State(c: Char): DoxInlineParseState =
       if (doxes.isEmpty && cs.isEmpty)

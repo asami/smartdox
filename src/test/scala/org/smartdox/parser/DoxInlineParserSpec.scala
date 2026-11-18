@@ -412,6 +412,45 @@ class DoxInlineParserSpec extends AnyWordSpec with Matchers with ScalazMatchers 
       link.contents.head.asInstanceOf[Text].contents shouldBe "Literate Model｜文芸モデル"
     }
 
+    "preserve a numbered reference next to Japanese text" in {
+      Given("a numbered reference immediately surrounded by Japanese text")
+      val source = "参照xref:[#図-例]です"
+
+      When("the SmartDox inline parser reads the text")
+      val result = DoxInlineParser.parse(DoxInlineParser.Config.smartdox, source)
+      val references = _nodes(result).collect { case m: NumberedReference => m }
+
+      Then("the reference is typed and retains its authored target and data")
+      references should have size 1
+      references.head.target shouldBe "#図-例"
+      references.head.toData shouldBe "xref:[#図-例]"
+      _nodes(result).collect { case m: Hyperlink => m } shouldBe empty
+    }
+
+    "keep reference-like text inside literal inline code" in {
+      Given("inline code containing reference-like text")
+      val source = "`xref:[#fig]`"
+
+      When("the SmartDox inline parser reads it")
+      val result = DoxInlineParser.parse(DoxInlineParser.Config.smartdox, source)
+
+      Then("the literal content does not create a numbered reference")
+      _nodes(result).collect { case m: NumberedReference => m } shouldBe empty
+    }
+
+    "preserve a generic macro whose name ends in xref" in {
+      Given("an existing generic macro name ending in xref")
+      val source = "before customxref:[payload]"
+
+      When("the SmartDox inline parser reads it")
+      val result = DoxInlineParser.parse(DoxInlineParser.Config.smartdox, source)
+      val nodes = _nodes(result)
+
+      Then("the name remains a generic macro and does not become a numbered reference")
+      nodes.collect { case m: NumberedReference => m } shouldBe empty
+      nodes.collectFirst { case m: InlineMacro => m.name } shouldBe Some("customxref")
+    }
+
     "parse pass inline macro as raw contents" in {
       Given("a pass inline macro containing a regular-expression payload")
       val source = "pass:[^[A-Z]{2}$]"

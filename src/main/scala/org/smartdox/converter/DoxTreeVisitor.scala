@@ -129,6 +129,9 @@ trait DoxTreeVisitor extends ContentTreeVisitor[Dox] {
       case m: Dt => enter_dt(m)
       case m: Dd => enter_Dd(m)
       case m: Hyperlink => enter_Hyperlink(m)
+      case m: NumberedReference => enter_NumberedReference(m)
+      case m: AppendixMarker => enter_AppendixMarker(m)
+      case m: SectionLabelMarker => enter_SectionLabelMarker(m)
       case m: InlineMacro => enter_InlineMacro(m)
       case m: Figure => enter_figure(m)
       case m: Figcaption => enter_figcaption(m)
@@ -245,6 +248,9 @@ trait DoxTreeVisitor extends ContentTreeVisitor[Dox] {
   protected def enter_Dt(p: Dt): Unit = RAISE.notImplementedYetDefect(s"Dox2StringConverter[${getClass.getSimpleName}] Dt: $p")
   protected def enter_Dd(p: Dd): Unit = RAISE.notImplementedYetDefect(s"Dox2StringConverter[${getClass.getSimpleName}] Dd: $p")
   protected def enter_Hyperlink(p: Hyperlink): Unit = RAISE.notImplementedYetDefect(s"Dox2StringConverter[${getClass.getSimpleName}] Hyperlink: $p")
+  protected def enter_NumberedReference(p: NumberedReference): Unit = RAISE.notImplementedYetDefect(s"Numbered reference unsupported by ${getClass.getSimpleName}: ${p.target}")
+  protected def enter_AppendixMarker(p: AppendixMarker): Unit = RAISE.notImplementedYetDefect(s"Appendix unsupported by ${getClass.getSimpleName}")
+  protected def enter_SectionLabelMarker(p: SectionLabelMarker): Unit = {}
   protected def enter_InlineMacro(p: InlineMacro): Unit = {}
   protected def enter_Figure(p: Figure): Unit = RAISE.notImplementedYetDefect(s"Dox2StringConverter[${getClass.getSimpleName}] Figure: $p")
   protected def enter_Figcaption(p: Figcaption): Unit = {}
@@ -309,6 +315,9 @@ trait DoxTreeVisitor extends ContentTreeVisitor[Dox] {
       case m: Dt => leave_dt(m)
       case m: Dd => leave_Dd(m)
       case m: Hyperlink => leave_Hyperlink(m)
+      case m: NumberedReference => leave_NumberedReference(m)
+      case m: AppendixMarker => leave_AppendixMarker(m)
+      case m: SectionLabelMarker => leave_SectionLabelMarker(m)
       case m: InlineMacro => leave_InlineMacro(m)
       case m: Figure => leave_figure(m)
       case m: Figcaption => leave_figcaption(m)
@@ -430,6 +439,9 @@ trait DoxTreeVisitor extends ContentTreeVisitor[Dox] {
   protected def leave_Dt(p: Dt): Unit = {}
   protected def leave_Dd(p: Dd): Unit = {}
   protected def leave_Hyperlink(p: Hyperlink): Unit = {}
+  protected def leave_NumberedReference(p: NumberedReference): Unit = {}
+  protected def leave_AppendixMarker(p: AppendixMarker): Unit = {}
+  protected def leave_SectionLabelMarker(p: SectionLabelMarker): Unit = {}
   protected def leave_InlineMacro(p: InlineMacro): Unit = {}
   protected def leave_Figure(p: Figure): Unit = {}
   protected def leave_Figcaption(p: Figcaption): Unit = {}

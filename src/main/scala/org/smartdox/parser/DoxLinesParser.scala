@@ -199,12 +199,26 @@ object DoxLinesParser {
         else
           a
       ).getOrElse(a)
-      def thRecord(config: Config): TRecord = TR(fields.map(x => TH(_inline_list(config, x))))
-      def tdRecord(config: Config): TRecord = TR(fields.map(x => TD(_inline_list(config, x))))
+      def thRecord(config: Config): TRecord = TR(_located_fields.map { case (field, start) =>
+        TH(_inline_list(config, field, start))
+      })
+      def tdRecord(config: Config): TRecord = TR(_located_fields.map { case (field, start) =>
+        TD(_inline_list(config, field, start))
+      })
 
-      private def _inline_list(config: Config, p: String): List[Inline] = {
+      private def _located_fields: List[(String, Int)] = {
+        var position = 0
+        fields.map { field =>
+          val start = line.text.indexOf(field, position)
+          position = start + field.length
+          field -> start
+        }
+      }
+
+      private def _inline_list(config: Config, p: String, start: Int): List[Inline] = {
         // println(s"TableRow#_inline_list($p)")
-        val (m, od) = parse_inline(config, p, line.location)
+        val inlineconfig = config.inlineConfig._with_reference_offset(start)
+        val (m, od) = parse_inline(config.withInlineConfig(inlineconfig), p, line.location)
         // println(s"TableRow#_inline_list($od)")
         od.toList.asInstanceOf[List[Inline]] // TODO
       }
@@ -252,6 +266,11 @@ object DoxLinesParser {
   }
   case class LabelAnnotation(
     label: String,
+    location: Option[ParseLocation]
+  ) extends AnnotationMark {
+  }
+  case class AppendixAnnotation(
+    value: String,
     location: Option[ParseLocation]
   ) extends AnnotationMark {
   }
@@ -405,7 +424,16 @@ object DoxLinesParser {
 
     private def _take(config: Config, p: LogicalLine): AnnotationMark =
       parse(p).flatMap {
-        case (key, params, value) => _get(config, key, params, value, p.location)
+        case (key, params, value) =>
+          val location = p.location.map { location =>
+            config.inlineConfig._source_identity_option.fold(location)(x => location.complementLocation(new URI(x)))
+          }
+          if (key == "appendix" && !p.text.regionMatches(true, 0, "#+appendix:", 0, 11))
+            Some(AppendixAnnotation(p.text, location))
+          else
+            _get(config.withInlineConfig(config.inlineConfig._with_reference_offset(
+              config.inlineConfig._reference_offset_value + p.text.length - value.length
+            )), key, params, value, location)
       }.getOrElse(BrokenAnnotation(p))
 
     // private def _take(config: Config, p: LogicalLine) =
@@ -442,6 +470,7 @@ object DoxLinesParser {
           CaptionAnnotation(d.toList, location)
         case "include" => IncludeAnnotation(value, location)
         case "label" => LabelAnnotation(value, location)
+        case "appendix" => AppendixAnnotation(value, location)
         case "attr_html" => AttrHtmlAnnotation(value, location)
         case "attr_latex" => AttrLatexAnnotation(value, location)
         case "begin_src" => BeginSrcAnnotation(params, location)
@@ -799,7 +828,9 @@ object DoxLinesParser {
       as.vector.foldLeft(this)((z, x) =>
         x match {
           case m: TitleAnnotation => z.copy(title = Some(m.title))
-          case m: IncludeAnnotation => z.copy(lines = lines :+ Include.create(m.uri))
+          case m: IncludeAnnotation => z.copy(lines = z.lines :+ Include.create(m.uri))
+          case m: AppendixAnnotation => z.copy(lines = z.lines :+ AppendixMarker(m.value, m.location))
+          case m: LabelAnnotation => z.copy(lines = z.lines :+ SectionLabelMarker(m.label, m.location))
           case _ => z
         }
       )
@@ -1244,7 +1275,7 @@ object DoxLinesParser {
     protected def close_state(config: Config) = {
       // println(s"close_state: $annotation")
       val caption = annotation.collect {
-        case CaptionAnnotation(title, _) => Caption(title)
+        case CaptionAnnotation(title, location) => Caption(title, location = location)
       }.headOption
       // println("Caption:" + caption)
       val label = annotation.collect {
@@ -1263,7 +1294,10 @@ object DoxLinesParser {
         case AttrLatexAnnotation(value, _) if value.trim == ":keep-with-next paragraph" =>
           "latex-keep-with-next" -> "paragraph"
       })
-      val table: Dox = Table(head, body, foot, side, cg, caption, label, attributes)
+      val location = annotation.collectFirst {
+        case m: LabelAnnotation if m.location.nonEmpty => m.location
+      }.flatten.orElse(caption.flatMap(_.location))
+      val table: Dox = Table(head, body, foot, side, cg, caption, label, attributes, location)
       (ParseMessageSequence.empty, Tree.Leaf(table))
     }
 
@@ -1456,8 +1490,18 @@ object DoxLinesParser {
       if (line.text.startsWith("[[")) {
         get_img_block(config, line).map { img =>
           val r = _get_caption match {
-            case Some(s) => Figure(img, s.caption)
-            case None => img
+            case Some(s) =>
+              val label = annotations.vector.collectFirst {
+                case m: LabelAnnotation => m
+              }
+              Figure(img, Figcaption(s.caption, location = s.location), label.map(_.label), location = label.flatMap(_.location).orElse(s.location).orElse(line.location))
+            case None =>
+              val label = annotations.vector.collectFirst { case m: LabelAnnotation => m }
+              (img, label) match {
+                case (m: ReferenceImg, Some(l)) =>
+                  m.copy(attributes = m.attributes + ("id" -> l.label), location = l.location.orElse(m.location))
+                case _ => img
+              }
           }
           leave_to(r)
         }

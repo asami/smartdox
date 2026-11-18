@@ -502,6 +502,34 @@ case class Foot(
   }
 }
 
+/** Source annotation retained until document-level appendix admission. */
+case class AppendixMarker(
+  value: String,
+  location: Option[ParseLocation] = None
+) extends Block with Preserve {
+  def attributes: VectorMap[String, String] = VectorMap.empty
+  override val elements: List[Dox] = Nil
+  override def equals_Value(o: Dox) = o match {
+    case m: AppendixMarker => value == m.value
+    case _ => false
+  }
+  override def copyV(cs: List[Dox]) = to_empty(cs).map(_ => this)
+}
+
+/** A pending section label, kept in source order across logical section boundaries. */
+case class SectionLabelMarker(
+  label: String,
+  location: Option[ParseLocation] = None
+) extends Block with Preserve {
+  def attributes: VectorMap[String, String] = VectorMap.empty
+  override val elements: List[Dox] = Nil
+  override def equals_Value(o: Dox) = o match {
+    case m: SectionLabelMarker => label == m.label
+    case _ => false
+  }
+  override def copyV(cs: List[Dox]) = to_empty(cs).map(_ => this)
+}
+
 case class Section(
   title: List[Inline],
   contents: List[Dox],
@@ -1056,6 +1084,25 @@ object Code extends Code(Nil, VectorMap.empty, None, None) with DoxFactory {
     val attrs = PureParser.getAttributes(elem)
     Code(cs, attrs)
   }
+}
+
+/** An authored same-document numbered reference. The raw target is retained
+  * so admission can diagnose malformed labels at the document boundary. */
+case class NumberedReference(
+  target: String,
+  attributes: VectorMap[String, String] = VectorMap.empty,
+  location: Option[ParseLocation] = None
+) extends Inline with Preserve {
+  override val elements: List[Dox] = Nil
+  override def showTerm = "numbered-reference"
+  override def to_Data(buf: StringBuilder): Unit = {
+    buf.append("xref:[").append(target).append("]")
+  }
+  override def equals_Value(o: Dox) = o match {
+    case m: NumberedReference => target == m.target && attributes == m.attributes
+    case _ => false
+  }
+  override def copyV(cs: List[Dox]) = to_empty(cs).map(_ => this)
 }
 
 case class InlineMacro(

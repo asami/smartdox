@@ -6,7 +6,8 @@ import java.nio.file.{Files, Path, Paths}
 import org.goldenport.io.{FileTextResolver, ResourceLocator}
 import org.scalatest.GivenWhenThen
 import org.scalatest.wordspec.AnyWordSpec
-import org.smartdox.SmartDoxSpecVocabulary
+import org.smartdox.{Document, Dox, Figure, SmartDoxSpecVocabulary}
+import org.smartdox.references.NumberedReferenceIndex
 
 /*
  * @since   Oct.  6, 2026
@@ -77,6 +78,28 @@ class Dox2ParserPhysicalIncludeSpec
       }
     }
 
+    "retain appendix and reference source identity across a physical include" in {
+      Given("an included appendix with a labeled figure and a forward reference")
+      _with_fixture("reference-include-") { root =>
+        val source = root.resolve("source.dox")
+        val fragment = root.resolve("_fragment.dox")
+        _write(source, "include::_fragment.dox[]\n")
+        _write(fragment, "#+APPENDIX:\n#+LABEL: app-method\n* Method\n\nSee xref:[#fig-flow].\n\n#+CAPTION: Flow\n#+LABEL: fig-flow\n[[image/flow.png]]\n")
+        val config = Dox2Parser.Config.default.copy(file = Some(source.toFile.toURI))
+
+        When("the source is parsed and its includes are expanded before indexing")
+        val document = Dox2Parser.parse(config, _read(source)).asInstanceOf[Document]
+        val result = NumberedReferenceIndex.build(document)
+        val figure = _nodes(document).collectFirst { case m: Figure => m }.get
+
+        Then("the included target retains its own source and appendix numbering")
+        figure.location.flatMap(_.uri) shouldBe Some(fragment.toFile.toURI)
+        result.isRight shouldBe true
+        result.toOption.get.target("app-method").map(_.number) shouldBe Some("A")
+        result.toOption.get.references.map(_.target.number) shouldBe Vector("1")
+      }
+    }
+
     "retain the existing HTTPS candidate projection without fetching" in {
       Given("a source URI at https://example.invalid/docs/source.dox")
       val config = Dox2Parser.Config.default.copy(file = Some(new URI("https://example.invalid/docs/source.dox")))
@@ -89,6 +112,8 @@ class Dox2ParserPhysicalIncludeSpec
         Some("https://example.invalid/_fragment.dox")
     }
   }
+
+  private def _nodes(p: Dox): Vector[Dox] = p +: p.elements.toVector.flatMap(_nodes)
 
   private def _with_fixture(prefix: String)(body: Path => Unit): Unit = {
     val target = Files.createDirectories(Paths.get("target", "dox2-physical-include").toAbsolutePath)
