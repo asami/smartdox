@@ -1,6 +1,8 @@
 # Phase 17: Numbered Figure/Table References and Appendices
 
-Status: IN_PROGRESS
+Status: CLOSED
+
+Closed on: 2026-11-19
 
 Plan date: 2026-11-09
 
@@ -111,7 +113,7 @@ Stage Status:
 ### NXR17-05: Native Acceptance, Review and Closure
 
 Stage Status:
-- Current status: IN_PROGRESS
+- Current status: CLOSED
 - Owner: Phase 17 acceptance ledger
 - Update rule: Close only after all checklist items, independent Phase review, admitted repairs, final full validation and the distinct release boundary succeed.
 
@@ -126,7 +128,7 @@ Stage Status:
 
 ### Implemented output support
 
-The shared HTML projection supports numbered figure and table captions and references, appendix headings, contents, and section references. This projection is used by native HTML and Cozy site output, and by the Chrome PDF route. The native LaTeX PDF route supports the same numbering and localized names with LuaLaTeX and UpLaTeX. The AsciiDoc visitor rejects numbered references and appendix nodes explicitly as unsupported; it does not silently discard them. These implementation notes do not close the acceptance or review gates above.
+The shared HTML projection supports numbered figure and table captions and references, appendix headings, contents, and section references. This projection is used by native HTML and Cozy site output, and by the Chrome PDF route. The native LaTeX PDF route supports the same numbering and localized names with LuaLaTeX and UpLaTeX. The AsciiDoc visitor rejects numbered references and appendix nodes explicitly as unsupported; it does not silently discard them. The release evidence is recorded below.
 
 ## Completion Criteria
 
@@ -142,6 +144,16 @@ The final full SmartDox validation is a closure gate, not a substitute for these
 checks. SBT and Cozy/Dox execution must follow the required execution skills and
 the repository's serialization rules. Evidence belongs in a verified ignored
 `target/evidence/<run-id>/` or task-private external directory and is never staged.
+
+## Local release result
+
+SmartDox Phase 17 closed on 2026-11-19 in sm-workflow session
+`20f34dedecda3f1af81df1c0e40e5cdf`. The distinct local release commit is
+`5cbce8dea78cbe3defe105483eccc21abc040173`. The final compile and test passed, with 563 passing tests
+across 53 suites and four previously ignored. The independent re-review
+resolved the two documentation findings. See the
+[authoritative checklist](phase-17-checklist.md) for the retained verification
+scope.
 
 ## References
 

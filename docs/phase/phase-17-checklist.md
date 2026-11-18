@@ -3,7 +3,9 @@
 This checklist is the authoritative progress ledger, not the normative grammar
 or implementation design. Registration does not satisfy any acceptance item.
 
-Phase Status: IN_PROGRESS
+Phase Status: CLOSED
+
+Closed on: 2026-11-19
 
 ## Execution Entry
 
@@ -67,7 +69,7 @@ Stage Status:
 ## NXR17-05: Native Acceptance, Review and Closure
 
 Stage Status:
-- Current status: IN_PROGRESS
+- Current status: CLOSED
 - Owner: Phase 17 acceptance ledger
 - Update rule: Close only after all checklist items, independent Phase review, admitted repairs, final full validation and the distinct release boundary succeed.
 
@@ -79,9 +81,9 @@ Stage Status:
 - [x] Document supported and unsupported output behavior; unsupported renderers must not silently discard the new reference node.
 - [x] Complete the initial independent integrated Phase review; its two documentation findings are subject to the current repair.
 - [x] Run Phase compile and test before this documentation repair (563 passed in 53 suites, four previously ignored).
-- [ ] Complete independent release re-review and adoption of admitted repairs.
-- [ ] Run the final full SmartDox suite for the release candidate.
-- [ ] Close through a distinct release commit.
+- [x] Complete independent release re-review and adoption of admitted repairs.
+- [x] Run the final full SmartDox suite for the release candidate.
+- [x] Close through a distinct release commit.
 - [x] Use an isolated Live Prototyping fixture through Cozy to verify ja/en appendices, A/B and A.1 numbering, contents and section references after insertion/reordering, plus unchanged numbering for documents without appendices.
 
 ## Execution and verification evidence
@@ -106,9 +108,12 @@ normalized a legacy bracket phrase for its parser. The retained evidence index i
 `/Users/asami/src/dev2025/cozy/target/smartdox-phase17-entry-20261116/resume-qualified-20261118/integrated-phase17-evidence-20261119.md`;
 its linked artifacts and the integrated review record provide detailed receipts.
 
-The integrated review identified the documentation and ledger issues being
-repaired. Its outcome is not release acceptance: independent re-review and the
-distinct release commit remain outstanding.
+The independent release re-review resolved both findings from the integrated
+review. The final Phase compile and test passed after those repairs
+(`20f34dedecda3f1af81df1c0e40e5cdf:ordered-validation:474:validation`).
+The suite reported 563 passed tests in 53 suites and four previously ignored.
+sm-workflow recorded local completion in the same session after the distinct
+release commit `5cbce8dea78cbe3defe105483eccc21abc040173`.
 
 ## References
 
