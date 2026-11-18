@@ -124,6 +124,10 @@ Stage Status:
 - Complete independent Phase review and any admitted focused repairs, run the final full SmartDox suite, and close through a distinct release commit.
 - Use an isolated Live Prototyping fixture through Cozy to verify ja/en appendices, A/B and A.1 numbering, contents and section references after insertion/reordering, plus unchanged numbering for documents without appendices.
 
+### Implemented output support
+
+The shared HTML projection supports numbered figure and table captions and references, appendix headings, contents, and section references. This projection is used by native HTML and Cozy site output, and by the Chrome PDF route. The native LaTeX PDF route supports the same numbering and localized names with LuaLaTeX and UpLaTeX. The AsciiDoc visitor rejects numbered references and appendix nodes explicitly as unsupported; it does not silently discard them. These implementation notes do not close the acceptance or review gates above.
+
 ## Completion Criteria
 
 Every checklist item is closed against the confirmed contract. Appendix numbering, localized headings, contents and section references agree across HTML and native LaTeX; appendix insertion/reordering updates both outputs and documents without appendices retain their numbering. HTML and native

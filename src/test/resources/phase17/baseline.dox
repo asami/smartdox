@@ -1,0 +1,27 @@
+* Main
+
+<span lang="ja">日本語</span><span lang="en">English</span>
+
+Forward xref:[#fig-target], repeated xref:[#fig-target], and xref:[#tab-target].
+
+#+CAPTION: Unreferenced
+[[pixel.png]]
+
+#+CAPTION: Target
+#+LABEL: fig-target
+[[pixel.png]]
+
+#+CAPTION: Other
+#+LABEL: fig-other
+[[pixel.png]]
+
+#+CAPTION: Unreferenced table
+| Item | Value |
+| --- | --- |
+| One | Two |
+
+#+CAPTION: Target table
+#+LABEL: tab-target
+| Item | Value |
+| --- | --- |
+| One | Two |

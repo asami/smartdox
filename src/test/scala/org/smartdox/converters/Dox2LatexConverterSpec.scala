@@ -118,14 +118,17 @@ class Dox2LatexConverterSpec extends AnyWordSpec with Matchers with ScalazMatche
       val lua = new Dox2LatexConverter(Dox2LatexConverter.Engine.LuaLatex).convert(dox).take
       val up = new Dox2LatexConverter(Dox2LatexConverter.Engine.UpLatex).convert(dox).take
 
-      Then("both preambles load hyperref and both projections retain a safely escaped href")
+      Then("each preamble loads hyperref for its engine and both projections retain a safely escaped href")
+      lua should include ("\\usepackage{hyperref}")
+      up should include ("\\usepackage[dvipdfmx]{hyperref}")
       Vector(lua, up).foreach { latex =>
-        latex should include ("\\usepackage{hyperref}")
         latex should include ("\\href{https://example.test/ja/literate\\_modeling\\%20guide.html}{Target \\& Title}")
       }
       And("the ordinary untransformed link remains visible text without a link wrapper")
-      lua should include ("ordinary")
-      lua should not include ("\\href{relative.dox}")
+      Vector(lua, up).foreach { latex =>
+        latex should include ("ordinary")
+        latex should not include ("\\href{relative.dox}")
+      }
     }
 
     "render business document title block when selected" in {

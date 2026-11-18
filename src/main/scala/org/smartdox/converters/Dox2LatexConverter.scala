@@ -136,6 +136,8 @@ class Dox2LatexConverter(
     val command = if (appendix && depth > 5) _deep_section_name(depth) else _section_command(depth)
     sb_println(s"\\$command{${_inline(p.title)}}")
     _target_for(p).flatMap(_.label).foreach(x => sb_println(s"\\label{${_reference_label(x)}}"))
+    if (appendix && p.contents.isEmpty)
+      sb_println("\\leavevmode\\par\\penalty0")
     sb_println()
   }
 
@@ -159,8 +161,9 @@ class Dox2LatexConverter(
     }
     sb_println(s"\\setcounter{secnumdepth}{${_appendix_depth.max(5)}}")
     val appendixname = if (!_output_locale.contains("en")) "付録" else "Appendix "
-    sb_println("\\def\\doxsection{section}")
-    sb_println(s"\\def\\@seccntformat#1{\\def\\doxcurrent{#1}\\ifx\\doxcurrent\\doxsection $appendixname\\csname the#1\\endcsname:\\quad\\else\\csname the#1\\endcsname\\quad\\fi}")
+    sb_println(s"\\def\\doxappendixsection#1{$appendixname#1:}")
+    sb_println("\\expandafter\\let\\csname doxformat@section\\endcsname\\doxappendixsection")
+    sb_println("\\def\\@seccntformat#1{\\ifcsname doxformat@#1\\endcsname\\csname doxformat@#1\\endcsname{\\csname the#1\\endcsname}\\else\\csname the#1\\endcsname\\fi\\quad}")
     sb_println("\\addtocontents{toc}{\\protect\\doxappendixtoc}")
     sb_println("\\makeatother")
   }
@@ -543,8 +546,8 @@ class Dox2LatexConverter(
   private def _preamble_common(driver: Option[String]): Unit = {
     val driverOption = driver.map(_ + ",").getOrElse("")
     sb_println(s"\\usepackage[${driverOption}a4paper,portrait,margin=25mm]{geometry}")
-    val landscapeDriver = driver.map(d => s"[$d]").getOrElse("")
-    sb_println(s"\\usepackage$landscapeDriver{pdflscape}")
+    val packagedriver = driver.map(d => s"[$d]").getOrElse("")
+    sb_println(s"\\usepackage$packagedriver{pdflscape}")
     if (format == Format.Business) {
       sb_println("\\usepackage{array}")
       sb_println("\\newlength{\\DoxHeavyRule}")
@@ -552,7 +555,7 @@ class Dox2LatexConverter(
     }
     sb_println("\\usepackage{longtable}")
     sb_println("\\usepackage{graphicx}")
-    sb_println("\\usepackage{hyperref}")
+    sb_println(s"\\usepackage$packagedriver{hyperref}")
     if (_numbered_index.targets.exists(_.kind == NumberedTargetKind.Appendix)) {
       sb_println("\\makeatletter")
       (6 to _appendix_depth).foreach { depth =>
@@ -566,7 +569,7 @@ class Dox2LatexConverter(
       }
       sb_println(s"\\setcounter{tocdepth}{${_appendix_depth.max(5)}}")
       val appendixname = if (!_output_locale.contains("en")) "付録" else "Appendix "
-      sb_println(s"\\def\\doxappendixtoc{\\let\\doxoldsectiontoc\\l@section\\def\\l@section##1##2{\\begingroup\\let\\doxoldnumberline\\numberline\\def\\numberline####1{\\doxoldnumberline{$appendixname####1:}}\\doxoldsectiontoc{##1}{##2}\\endgroup}}")
+      sb_println(s"\\def\\doxappendixtoc{\\let\\doxoldsectiontoc\\l@section\\def\\l@section##1##2{\\begingroup\\let\\doxoldnumberline\\numberline\\def\\numberline####1{\\hbox{$appendixname####1:}\\quad}\\doxoldsectiontoc{##1}{##2}\\endgroup}}")
       sb_println("\\makeatother")
     }
     _output_locale.foreach { locale =>

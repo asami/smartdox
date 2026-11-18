@@ -1,0 +1,127 @@
+* Main
+
+<span lang="ja">日本語</span><span lang="en">English</span>
+
+See xref:[#app-a], xref:[#app-deep], xref:[#app-z], xref:[#app-aa], xref:[#app-ab], xref:[#app-az], and xref:[#app-ba].
+
+#+APPENDIX:
+#+LABEL: app-a
+* Section 1
+
+** Detail
+
+*** Deeper
+
+#+LABEL: app-deep
+**** Deep target
+
+* Section 2
+
+* Section 3
+
+* Section 4
+
+* Section 5
+
+* Section 6
+
+* Section 7
+
+* Section 8
+
+* Section 9
+
+* Section 10
+
+* Section 11
+
+* Section 12
+
+* Section 13
+
+* Section 14
+
+* Section 15
+
+* Section 16
+
+* Section 17
+
+* Section 18
+
+* Section 19
+
+* Section 20
+
+* Section 21
+
+* Section 22
+
+* Section 23
+
+* Section 24
+
+* Section 25
+
+#+LABEL: app-z
+* Section 26
+
+#+LABEL: app-aa
+* Section 27
+
+#+LABEL: app-ab
+* Section 28
+
+* Section 29
+
+* Section 30
+
+* Section 31
+
+* Section 32
+
+* Section 33
+
+* Section 34
+
+* Section 35
+
+* Section 36
+
+* Section 37
+
+* Section 38
+
+* Section 39
+
+* Section 40
+
+* Section 41
+
+* Section 42
+
+* Section 43
+
+* Section 44
+
+* Section 45
+
+* Section 46
+
+* Section 47
+
+* Section 48
+
+* Section 49
+
+* Section 50
+
+* Section 51
+
+#+LABEL: app-az
+* Section 52
+
+#+LABEL: app-ba
+* Section 53
+
+Appendix fixture.

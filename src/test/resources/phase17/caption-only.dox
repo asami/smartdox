@@ -1,0 +1,11 @@
+* Captions
+
+<span lang="ja">日本語</span><span lang="en">English</span>
+
+#+CAPTION: A caption
+[[pixel.png]]
+
+#+CAPTION: A table caption
+| Item | Value |
+| --- | --- |
+| One | Two |
