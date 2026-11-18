@@ -234,7 +234,7 @@ date = "2026-06-02"
         figure.split("\\\\includegraphics", -1).length shouldBe 2
         figure should include ("\\begin{figure}[htbp]")
         figure should include ("\\caption{Knowledge Hub \\& Figure}")
-        figure should include ("\\label{fig:knowledgehub}")
+        figure should include ("\\label{doxref-6669673a6b6e6f776c65646765687562}")
         val copied = workdir.listFiles.filter(_.isFile)
         copied.length shouldBe 1
         copied.head.getName should endWith (".png")
@@ -365,7 +365,7 @@ date = "2026-06-02"
 
         Then("the emitted label is stable, TeX-safe, and never includes the unsafe source")
         first shouldBe second
-        first should include regex ("\\\\label\\{figure-[0-9a-f]{64}\\}".r)
+        first should include ("\\label{doxref-756e736166657d7b5c696e7075747b6576696c7d}")
         first should not include unsafe
       } finally {
         IoUtils.removeDirectory(articledir)

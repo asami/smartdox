@@ -20,7 +20,8 @@ private[operations] object PdfRendererExecution {
     dox: Dox,
     diagramDir: File,
     resourceRoot: File,
-    diagramRenderer: Option[Dox2LatexConverter.DiagramRenderer]
+    diagramRenderer: Option[Dox2LatexConverter.DiagramRenderer],
+    locale: Option[String]
   ): String = {
     val converter = new PdfDox2LatexConverter(
       command,
@@ -29,6 +30,7 @@ private[operations] object PdfRendererExecution {
       resourceRoot,
       diagramRenderer
     )
+    converter.setOutputLocale(locale)
     val latex = converter.convert(dox).take
     converter.diagramGenerationFailure.foreach { failure =>
       throw new StructuredRenderingDiagnosticException(

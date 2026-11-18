@@ -158,7 +158,8 @@ case object PdfOperationClass extends OperationClassWithOperation {
         dox,
         workdir.toFile,
         input.resourceroot,
-        diagramrenderer
+        diagramrenderer,
+        selector
       )
       val texbag = PdfOperationInputWorkspace.writeRendererInput(
         workdir,

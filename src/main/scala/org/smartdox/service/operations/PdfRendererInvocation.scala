@@ -99,34 +99,38 @@ private[operations] object PdfRendererInvocation {
   def runLatexPdf(cmd: PdfOperationClass.PdfCommand, tex: Path, out: Path): Unit = {
     _local_latexmk(cmd) match {
       case Some(latexmk) =>
-        val engineargs = cmd.latexEngine match {
-          case Dox2LatexConverter.Engine.LuaLatex => Vector("-lualatex")
-          case Dox2LatexConverter.Engine.UpLatex => Vector("-pdfdvi")
+        val outputdir = Files.createTempDirectory(tempPrefix(s"${_filename_body(tex.getFileName.toString)}-latex-output"))
+        try {
+          val engineargs = cmd.latexEngine match {
+            case Dox2LatexConverter.Engine.LuaLatex => Vector("-lualatex")
+            case Dox2LatexConverter.Engine.UpLatex => Vector("-pdfdvi")
+          }
+          PdfRendererExecution.runProcess(
+            cmd,
+            Vector(_local_latexmk_command(latexmk)) ++
+            engineargs ++
+            _latexmk_engine_options(cmd.latexEngine) ++
+            Vector(
+              "-interaction=nonstopmode",
+              "-halt-on-error",
+              s"-outdir=${outputdir.toString}",
+              tex.toString
+            ).filter(_.nonEmpty),
+            Some(tex.getParent)
+          )
+          val name = _filename_body(tex.getFileName.toString)
+          _reject_unresolved_references(outputdir.resolve(s"$name.log"))
+          val generated = outputdir.resolve(s"$name.pdf")
+          if (_has_pdf_output(generated))
+            Files.copy(generated, out, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+          IoUtils.removeDirectory(outputdir.toFile)
         }
-        PdfRendererExecution.runProcess(
-          cmd,
-          Vector(_local_latexmk_command(latexmk)) ++
-          engineargs ++
-          _latexmk_engine_options(cmd.latexEngine) ++
-          Vector(
-            "-interaction=nonstopmode",
-            "-halt-on-error",
-            s"-outdir=${out.getParent.toString}",
-            tex.toString
-          ).filter(_.nonEmpty),
-          Some(tex.getParent)
-        )
       case None =>
         _run_latex_pdf_in_docker(cmd, tex, out)
     }
-    val generated = _latex_generated_pdf(tex, out)
-    if (_has_pdf_output(out)) {
-      // Docker direct mode writes to the requested FileBag path.
-    } else if (_has_pdf_output(generated)) {
-      Files.copy(generated, out, StandardCopyOption.REPLACE_EXISTING)
-    } else {
+    if (!_has_pdf_output(out))
       throw PdfRendererExecution.PdfTypesettingOutputMissing()
-    }
   }
 
   private def _local_chrome(cmd: PdfOperationClass.PdfCommand): Option[File] =
@@ -221,9 +225,6 @@ private[operations] object PdfRendererInvocation {
     candidates.find(f => f.exists && f.canExecute)
   }
 
-  private def _latex_generated_pdf(tex: Path, out: Path): Path =
-    out.getParent.resolve(s"${_filename_body(tex.getFileName.toString)}.pdf")
-
   private def _local_latexmk_command(latexmk: File): String = {
     val command = latexmk.getPath
     if (latexmk.isAbsolute || !_is_path_bearing_command(command))
@@ -287,15 +288,11 @@ private[operations] object PdfRendererInvocation {
     val input = PdfRendererExecution.dockerFile(tex, "input")
     val outputdir = Files.createTempDirectory(tempPrefix(s"${_filename_body(input.name)}-latex-output"))
     val output = PdfRendererExecution.DockerFile(outputdir, out.getFileName.toString, "output")
-    val dvi = s"${output.parentContainerPath}/${_filename_body(input.name)}.dvi"
     val command = cmd.latexEngine match {
       case Dox2LatexConverter.Engine.LuaLatex =>
-        s"cd ${input.parentContainerPath} && lualatex -interaction=nonstopmode -halt-on-error -output-directory=${output.parentContainerPath} ${input.name}"
+        "cd /work/input && lualatex -interaction=nonstopmode -halt-on-error -output-directory=/work/output \"$1\" && lualatex -interaction=nonstopmode -halt-on-error -output-directory=/work/output \"$1\" && lualatex -interaction=nonstopmode -halt-on-error -output-directory=/work/output \"$1\""
       case Dox2LatexConverter.Engine.UpLatex =>
-        Vector(
-          s"cd ${input.parentContainerPath} && uplatex -interaction=nonstopmode -halt-on-error -output-directory=${output.parentContainerPath} ${input.name}",
-          s"dvipdfmx -p a4 -o ${output.containerPath} $dvi"
-        ).mkString(" && ")
+        "cd /work/input && uplatex -interaction=nonstopmode -halt-on-error -output-directory=/work/output \"$1\" && uplatex -interaction=nonstopmode -halt-on-error -output-directory=/work/output \"$1\" && uplatex -interaction=nonstopmode -halt-on-error -output-directory=/work/output \"$1\" && dvipdfmx -p a4 -o \"$2\" \"$3\""
     }
     try {
       PdfRendererExecution.runProcess(
@@ -303,14 +300,31 @@ private[operations] object PdfRendererInvocation {
         _docker_prefix(cmd, input.parent, output.parent) ++ Vector(
           "sh",
           "-c",
-          command
+          command,
+          "smartdox-latex",
+          input.name,
+          output.containerPath,
+          s"${output.parentContainerPath}/${_filename_body(input.name)}.dvi"
         )
       )
+      _reject_unresolved_references(outputdir.resolve(s"${_filename_body(input.name)}.log"))
+      val direct = outputdir.resolve(output.name)
       val generated = outputdir.resolve(s"${_filename_body(input.name)}.pdf")
-      if (_has_pdf_output(generated))
+      if (_has_pdf_output(direct))
+        Files.copy(direct, out, StandardCopyOption.REPLACE_EXISTING)
+      else if (_has_pdf_output(generated))
         Files.copy(generated, out, StandardCopyOption.REPLACE_EXISTING)
     } finally {
       IoUtils.removeDirectory(outputdir.toFile)
+    }
+  }
+
+  private def _reject_unresolved_references(log: Path): Unit = {
+    if (Files.isRegularFile(log)) {
+      val text = new String(Files.readAllBytes(log), java.nio.charset.StandardCharsets.UTF_8)
+      if (text.contains("There were undefined references") ||
+          "(?s)LaTeX Warning: Reference `[^']+'[^\\n]*undefined".r.findFirstIn(text).nonEmpty)
+        throw PdfRendererExecution.PdfTypesettingNonzeroExit()
     }
   }
 

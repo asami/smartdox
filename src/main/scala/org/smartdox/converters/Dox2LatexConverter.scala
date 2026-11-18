@@ -12,6 +12,8 @@ import org.smartdox.converter.Dox2TextDocConverter
 import org.smartdox.generator.{Context => GeneratorContext}
 import org.smartdox.generators.KrokiCache
 import org.smartdox.generators.KrokiGenerator
+import org.smartdox.references.{NumberedReferenceIndex, NumberedTarget, NumberedTargetKind}
+import org.smartdox.diagnostics.{RenderingDiagnosticStage, StructuredRenderingDiagnostic, StructuredRenderingDiagnosticException}
 
 /*
  * @since   Jun.  2, 2026
@@ -58,6 +60,11 @@ class Dox2LatexConverter(
     None
   )
 
+  private var _numbered_index = NumberedReferenceIndex(Vector.empty, Vector.empty)
+  private var _output_locale: Option[String] = None
+
+  private[smartdox] def setOutputLocale(locale: Option[String]): Unit = _output_locale = locale
+
   private var _landscape_note: Option[Paragraph] = None
   private var _list_stack: List[String] = Nil
   private lazy val _kroki_generator: Option[KrokiGenerator] =
@@ -66,11 +73,21 @@ class Dox2LatexConverter(
       new KrokiGenerator(ctx, KrokiCache(dir, false, ctx))
     }
 
-  override def convert(dox: Dox): Consequence[String] = Consequence {
-    _preamble()
-    Dox.toTree(dox).traverse(this)
-    _postamble()
-    sb_to_string()
+  override def convert(dox: Dox): Consequence[String] = {
+    _numbered_index = dox match {
+      case document: Document => NumberedReferenceIndex.build(document) match {
+        case Right(index) => index
+        case Left(diagnostics) => throw new StructuredRenderingDiagnosticException(diagnostics.head)
+      }
+      case _ => NumberedReferenceIndex(Vector.empty, Vector.empty)
+    }
+    Consequence {
+      _preamble()
+      Dox.toTree(dox).traverse(this, (node: TreeNode[Dox]) =>
+        node.getContent.forall(x => !_excluded(x)))
+      _postamble()
+      sb_to_string()
+    }
   }
 
   protected def section_Mark: String = ""
@@ -102,13 +119,50 @@ class Dox2LatexConverter(
           case Format.Business => _business_title(title, p)
         }
     }
+    if (_numbered_index.targets.exists(_.kind == NumberedTargetKind.Appendix)) {
+      sb_println("\\tableofcontents")
+      sb_println()
+    }
     done_traverse(node)
   }
 
+  private def _excluded(p: Dox): Boolean =
+    p.attribute("hidden").isDefined || p.attribute("aria-hidden").contains("true") ||
+      p.attribute("role").exists(x => x == "presentation" || x == "none")
+
   override protected def enter_Section(p: Section): Unit = {
-    val command = _section_command(section_bar("x").length)
-    sb_println(s"\\$command{${_escape_latex(to_text(p.title))}}")
+    val depth = section_bar("x").length
+    val appendix = _target_for(p).exists(x => x.kind == NumberedTargetKind.Appendix || x.kind == NumberedTargetKind.AppendixSection)
+    val command = if (appendix && depth > 5) _deep_section_name(depth) else _section_command(depth)
+    sb_println(s"\\$command{${_inline(p.title)}}")
+    _target_for(p).flatMap(_.label).foreach(x => sb_println(s"\\label{${_reference_label(x)}}"))
     sb_println()
+  }
+
+  override protected def enter_NumberedReference(p: NumberedReference): Unit =
+    sb_print(_numbered_reference(p))
+
+  override protected def enter_AppendixMarker(p: AppendixMarker): Unit = {
+    sb_println("\\appendix")
+    sb_println("\\makeatletter")
+    sb_println("\\def\\doxletter#1{\\ifcase#1\\or A\\or B\\or C\\or D\\or E\\or F\\or G\\or H\\or I\\or J\\or K\\or L\\or M\\or N\\or O\\or P\\or Q\\or R\\or S\\or T\\or U\\or V\\or W\\or X\\or Y\\or Z\\fi}")
+    sb_println("\\def\\doxalph#1{\\ifnum#1>26 \\expandafter\\doxalph\\expandafter{\\number\\numexpr(#1-14)/26\\relax}\\expandafter\\doxletter\\expandafter{\\number\\numexpr#1-26*((#1-14)/26)\\relax}\\else\\doxletter{#1}\\fi}")
+    sb_println("\\renewcommand{\\thesection}{\\doxalph{\\value{section}}}")
+    sb_println("\\renewcommand{\\thesubsection}{\\thesection.\\arabic{subsection}}")
+    sb_println("\\renewcommand{\\thesubsubsection}{\\thesubsection.\\arabic{subsubsection}}")
+    sb_println("\\renewcommand{\\theparagraph}{\\thesubsubsection.\\arabic{paragraph}}")
+    sb_println("\\renewcommand{\\thesubparagraph}{\\theparagraph.\\arabic{subparagraph}}")
+    (6 to _appendix_depth).foreach { depth =>
+      val name = _deep_section_name(depth)
+      val parent = if (depth == 6) "subparagraph" else _deep_section_name(depth - 1)
+      sb_println(s"\\expandafter\\def\\csname the$name\\endcsname{\\csname the$parent\\endcsname.\\arabic{$name}}")
+    }
+    sb_println(s"\\setcounter{secnumdepth}{${_appendix_depth.max(5)}}")
+    val appendixname = if (!_output_locale.contains("en")) "付録" else "Appendix "
+    sb_println("\\def\\doxsection{section}")
+    sb_println(s"\\def\\@seccntformat#1{\\def\\doxcurrent{#1}\\ifx\\doxcurrent\\doxsection $appendixname\\csname the#1\\endcsname:\\quad\\else\\csname the#1\\endcsname\\quad\\fi}")
+    sb_println("\\addtocontents{toc}{\\protect\\doxappendixtoc}")
+    sb_println("\\makeatother")
   }
 
   override protected def enter_Ul(p: Ul): Unit =
@@ -166,10 +220,11 @@ class Dox2LatexConverter(
     sb_println("\\begin{figure}[htbp]")
     sb_println("\\centering")
     _print_image(file)
-    val caption = to_text(p.caption.contents).trim
-    if (caption.nonEmpty)
-      sb_println(s"\\caption{${_escape_latex(caption)}}")
-    p.label.foreach(x => sb_println(s"\\label{${_figure_label(x)}}"))
+    val caption = _inline(p.caption.contents).trim
+    if (p.caption.nonEmpty) {
+      sb_println(s"\\caption{$caption}")
+      p.label.foreach(x => sb_println(s"\\label{${_reference_label(x)}}"))
+    }
     sb_println("\\end{figure}")
     sb_println()
   }
@@ -263,11 +318,36 @@ class Dox2LatexConverter(
     s"$safebody-${_sha256(Files.readAllBytes(source.toPath))}$suffix"
   }
 
-  private def _figure_label(label: String): String =
-    if (label.matches("[A-Za-z0-9][A-Za-z0-9:.-]*"))
-      label
-    else
-      s"figure-${_sha256(label.getBytes("UTF-8"))}"
+  private def _reference_label(label: String): String =
+    "doxref-" + label.getBytes(java.nio.charset.StandardCharsets.UTF_8).map(x => f"${x & 0xff}%02x").mkString
+
+  private def _target_for(node: Dox): Option[NumberedTarget] =
+    _numbered_index.targets.find(x => x.node.asInstanceOf[AnyRef] eq node.asInstanceOf[AnyRef])
+
+  private def _numbered_reference(p: NumberedReference): String = {
+    val target = _numbered_index.references.find(x => x.reference.asInstanceOf[AnyRef] eq p.asInstanceOf[AnyRef]).map(_.target).getOrElse {
+      throw new StructuredRenderingDiagnosticException(StructuredRenderingDiagnostic(
+        code = "document.reference.undefined", stage = RenderingDiagnosticStage.Parse,
+        sourceIdentity = p.location.flatMap(_.uri).map(_.toString), line = p.location.flatMap(_.line),
+        column = p.location.flatMap(_.offset), tokenContext = Some(p.target),
+        cause = "reference-requires-document-context", terminal = true, retryable = false
+      ))
+    }
+    val japanese = !_output_locale.contains("en")
+    val prefix = target.kind match {
+      case NumberedTargetKind.Figure => if (japanese) "図" else "Figure "
+      case NumberedTargetKind.Table => if (japanese) "表" else "Table "
+      case NumberedTargetKind.Appendix => if (japanese) "付録" else "Appendix "
+      case _ => ""
+    }
+    prefix + "\\ref{" + _reference_label(target.label.get) + "}"
+  }
+
+  private def _inline(nodes: Seq[Dox]): String = nodes.filterNot(_excluded).map {
+    case m: NumberedReference => _numbered_reference(m)
+    case m: Text => _escape_latex(m.contents)
+    case m => if (m.elements.nonEmpty) _inline(m.elements) else _escape_latex(m.toText)
+  }.mkString
 
   private def _sha256(bytes: Array[Byte]): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).map(x => f"${x & 0xff}%02x").mkString
@@ -401,9 +481,13 @@ class Dox2LatexConverter(
     if (landscape)
       sb_println("\\begin{landscape}")
     sb_println(s"\\begin{longtable}{$columns}")
-    p.caption.foreach(c => sb_println(s"\\caption{${_escape_latex(c.toText)}}\\\\"))
-    val headers = p.head.toList.flatMap(_.records)
-    val rows = headers ++ p.body.records ++ p.foot.toList.flatMap(_.records)
+    p.caption.foreach { c =>
+      val label = p.label.map(x => s"\\label{${_reference_label(x)}}").getOrElse("")
+      sb_println(s"\\caption{${_inline(c.elements)}}$label\\\\")
+    }
+    val headers = p.head.toList.filterNot(_excluded).flatMap(_.records).filterNot(_excluded)
+    val rows = headers ++ (if (_excluded(p.body)) Nil else p.body.records.filterNot(_excluded)) ++
+      p.foot.toList.filterNot(_excluded).flatMap(_.records).filterNot(_excluded)
     val heavy = "\\noalign{\\hrule height \\DoxHeavyRule}"
     if (business && rows.nonEmpty)
       sb_println(heavy)
@@ -469,6 +553,29 @@ class Dox2LatexConverter(
     sb_println("\\usepackage{longtable}")
     sb_println("\\usepackage{graphicx}")
     sb_println("\\usepackage{hyperref}")
+    if (_numbered_index.targets.exists(_.kind == NumberedTargetKind.Appendix)) {
+      sb_println("\\makeatletter")
+      (6 to _appendix_depth).foreach { depth =>
+        val name = _deep_section_name(depth)
+        val parent = if (depth == 6) "subparagraph" else _deep_section_name(depth - 1)
+        sb_println(s"\\newcounter{$name}[$parent]")
+        sb_println(s"\\expandafter\\def\\csname $name\\endcsname{\\@startsection{$name}{$depth}{0pt}{1ex}{0.5ex}{\\normalfont\\normalsize\\bfseries}}")
+        sb_println(s"\\expandafter\\def\\csname l@$name\\endcsname{\\@dottedtocline{$depth}{${depth * 2}em}{4em}}")
+        sb_println(s"\\expandafter\\def\\csname toclevel@$name\\endcsname{$depth}")
+        sb_println(s"\\expandafter\\def\\csname theH$name\\endcsname{\\csname theH$parent\\endcsname.\\arabic{$name}}")
+      }
+      sb_println(s"\\setcounter{tocdepth}{${_appendix_depth.max(5)}}")
+      val appendixname = if (!_output_locale.contains("en")) "付録" else "Appendix "
+      sb_println(s"\\def\\doxappendixtoc{\\let\\doxoldsectiontoc\\l@section\\def\\l@section##1##2{\\begingroup\\let\\doxoldnumberline\\numberline\\def\\numberline####1{\\doxoldnumberline{$appendixname####1:}}\\doxoldsectiontoc{##1}{##2}\\endgroup}}")
+      sb_println("\\makeatother")
+    }
+    _output_locale.foreach { locale =>
+      val japanese = locale == "ja"
+      sb_println(s"\\renewcommand{\\figurename}{${if (japanese) "図" else "Figure"}}")
+      sb_println(s"\\renewcommand{\\tablename}{${if (japanese) "表" else "Table"}}")
+      if (_numbered_index.targets.exists(_.kind == NumberedTargetKind.Appendix))
+        sb_println(s"\\renewcommand{\\contentsname}{${if (japanese) "目次" else "Contents"}}")
+    }
     sb_println("\\begin{document}")
     sb_println()
   }
@@ -532,6 +639,14 @@ class Dox2LatexConverter(
   private def _metadata_author(head: Head): Option[String] =
     head.metadata.getAuthorString(java.util.Locale.getDefault)
 
+  private def _appendix_depth: Int =
+    _numbered_index.targets.collect {
+      case target if target.kind == NumberedTargetKind.Appendix || target.kind == NumberedTargetKind.AppendixSection =>
+        target.number.count(_ == '.') + 1
+    }.foldLeft(0)(_ max _)
+
+  private def _deep_section_name(depth: Int): String = "dox" + ("x" * depth)
+
   private def _section_command(depth: Int): String =
     depth match {
       case n if n <= 1 => "section"
@@ -554,7 +669,7 @@ class Dox2LatexConverter(
   }
 
   private def _row(p: TRecord, isHeader: Boolean, width: Int): Unit = {
-    val values = p.fields.map(x => _escape_latex(x.text)).padTo(width, "")
+    val values = p.fields.filterNot(_excluded).map(x => _inline(x.contents)).padTo(width, "")
     val rendered =
       if (isHeader)
         values.map(x => s"\\textbf{$x}")
