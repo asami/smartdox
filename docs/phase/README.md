@@ -15,6 +15,11 @@ Current phase state:
 - Planned phase: [Phase 17](phase-17.md): Numbered Figure and Table
   Cross-References. It owns DEV-007 and its [checklist](phase-17-checklist.md).
   It has not started; registration does not activate Phase 16 or change its scope.
+- Planned phase: [Phase 18](phase-18.md): SmartDox Stabilization. It owns
+  DEV-009 and the admitted PDF reader-lifetime finding under its
+  [checklist](phase-18-checklist.md); inventory and repairs are unstarted.
+  Additional technical-guide parser candidates STAB18-C01/C02 are registered
+  for batch-admission and URL-incident overlap review, not implementation.
 - Phase 14 is closed through its final release boundary; no successor phase is
   created or activated by that closure or by this Phase 15 status update.
 - Most recently closed phase: `phase-14.md`: PublishMetadata Responsibility
