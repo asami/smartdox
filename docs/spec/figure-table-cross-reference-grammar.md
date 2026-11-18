@@ -1,11 +1,12 @@
 # Numbered Figure and Table Cross-Reference Grammar
 
-Status: CONFIRMED CONTRACT — IMPLEMENTATION PENDING
+Status: CONFIRMED CONTRACT — IMPLEMENTED; PHASE RELEASE IN PROGRESS
 
 Plan date: 2026-11-09
 
-This document defines the Phase 17 source-language contract. Parser and renderer
-support remain pending; the examples describe the intended behavior.
+This document defines the Phase 17 source-language contract. The Dox parser and
+explicitly selected Enhanced Markdown support these forms; the shared HTML and
+native LaTeX PDF projections implement the behavior described below.
 The [main grammar](smartdox-grammar.md) describes current parser-backed syntax.
 
 ## Inline Reference
@@ -75,7 +76,7 @@ and existing rendering behavior is retained. Invalid, unsupported, and
 unavailable selectors keep their existing diagnostics; no new locale option,
 prose-based inference or environment-dependent fallback is introduced. Success
 must not require consumer-specific TeX injection, a PDF rewrite or manually
-written kind names. Current rendering has not yet implemented this contract.
+written kind names. Phase release review and closure remain in progress.
 
 ## Compatibility and Failure Behavior
 

@@ -111,7 +111,10 @@ Guideline:
 
 ## Numbered References and Appendices (Phase 17 contract)
 
-The following syntax is specified for Phase 17 and is not yet implemented.
+The following syntax is implemented for Dox and explicitly selected Enhanced Markdown.
+Shared HTML (including Cozy site output and Chrome PDF) and native LaTeX PDF
+support the numbered output. The AsciiDoc visitor explicitly rejects numbered
+references and appendix nodes. Phase 17 release remains in progress.
 Use a caption and stable label on a figure or table, then refer to it with
 `xref:[#fig-address-model]` or `xref:[#table-address-fields]`. SmartDox supplies
 the localized kind and number. Unlabeled captioned figures and tables also

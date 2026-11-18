@@ -359,11 +359,11 @@ hidden
 #+end_comment
 ```
 
-## Planned Numbered Cross-References
+## Numbered Cross-References
 
-The [numbered figure/table reference grammar](figure-table-cross-reference-grammar.md)
-is a proposed, unimplemented Phase 17 extension. It does not change the current
-block-macro behavior or claim parser support for automatic numbered references.
+The parser supports the [numbered reference and appendix grammar](figure-table-cross-reference-grammar.md)
+for Dox and explicitly selected Enhanced Markdown. The inline numbered reference
+is distinct from the existing ordinary block-macro hyperlink.
 
 ## Block Macros
 
@@ -592,9 +592,9 @@ RDF-grounded terminology syntax, AST, and resolver semantics are stable Phase 2
 grammar. Display and speech projection remain Phase 3 work; RDF/JSON-LD and BoK
 occurrence output remain Phase 4 work; compatibility proof remains Phase 5 work.
 
-## Phase 17 planned extensions
+## Phase 17 numbered references and appendices
 
-The confirmed [numbered-reference and appendix contract](figure-table-cross-reference-grammar.md)
-defines `xref:[#label]` and the `#+APPENDIX:` boundary for future implementation.
-These forms are not yet claimed as parser-supported by this current grammar.
-They preserve ordinary links and the existing Pure Markdown source mode.
+The implemented [numbered-reference and appendix contract](figure-table-cross-reference-grammar.md)
+defines `xref:[#label]` and the `#+APPENDIX:` boundary. These forms preserve
+ordinary links and the existing Pure Markdown source mode. Shared HTML and
+native LaTeX PDF support their numbered output; Phase release remains in progress.

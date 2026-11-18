@@ -1,6 +1,6 @@
 # Phase 17: Numbered Figure/Table References and Appendices
 
-Status: PLANNED
+Status: IN_PROGRESS
 
 Plan date: 2026-11-09
 
@@ -51,14 +51,14 @@ native ja/en HTML/PDF, actual Cozy consumer acceptance, independent review and
 full SmartDox validation obligation remains required. The user confirmed that
 the current uncommitted changes belong to Phase 17 and directed continuation
 in this original checkout, preserving and using those changes as they stand.
-No formal workflow activation or completed check is claimed by this entry.
+The accepted Step commits, completed checks, and remaining release gates are recorded in the authoritative checklist.
 
 ## Stages
 
 ### NXR17-01: Grammar and Contract Confirmation
 
 Stage Status:
-- Current status: PLANNED
+- Current status: DONE
 - Owner: SmartDox grammar and reference contract
 - Update rule: Accept only after the proposed grammar, behavior and diagnostics are confirmed and the implementation design is promoted from notes to design.
 
@@ -71,7 +71,7 @@ Stage Status:
 ### NXR17-02: Parser, Typed Model and Common Resolution
 
 Stage Status:
-- Current status: PLANNED
+- Current status: DONE
 - Owner: SmartDox parser and document model
 - Update rule: Accept only with source-located parser and resolution specifications for the confirmed contract.
 
@@ -85,7 +85,7 @@ Stage Status:
 ### NXR17-03: HTML Numbering and Reference Links
 
 Stage Status:
-- Current status: PLANNED
+- Current status: DONE
 - Owner: Common SmartDox HTML projection
 - Update rule: Accept only when captions, reference text and actual target IDs agree through the shared HTML path.
 
@@ -97,7 +97,7 @@ Stage Status:
 ### NXR17-04: LaTeX Numbered References and Typesetting
 
 Stage Status:
-- Current status: PLANNED
+- Current status: DONE
 - Owner: SmartDox LaTeX converter and PDF operation
 - Update rule: Accept only with real resolved forward references and the existing bounded process and error contracts intact.
 
@@ -111,7 +111,7 @@ Stage Status:
 ### NXR17-05: Native Acceptance, Review and Closure
 
 Stage Status:
-- Current status: PLANNED
+- Current status: IN_PROGRESS
 - Owner: Phase 17 acceptance ledger
 - Update rule: Close only after all checklist items, independent Phase review, admitted repairs, final full validation and the distinct release boundary succeed.
 
@@ -146,7 +146,20 @@ the repository's serialization rules. Evidence belongs in a verified ignored
 ## References
 
 - [Authoritative checklist](phase-17-checklist.md)
-- [Planned grammar](../spec/figure-table-cross-reference-grammar.md)
+- [Reference grammar](../spec/figure-table-cross-reference-grammar.md)
 - [Planned implementation specification](../notes/figure-table-cross-references.md)
 - [Registration and investigation record](../journal/2026/11/2026-11-09-numbered-cross-reference-phase-registration.md)
 - [Caption locale requirement registration](../journal/2026/11/2026-11-09-figure-table-caption-locale-plan.md)
+
+<!-- sm-workflow completion 20f34dedecda3f1af81df1c0e40e5cdf phase phase-17 -->
+Accepted phase phase-17.
+Evidence: 20f34dedecda3f1af81df1c0e40e5cdf:ordered-validation:474:validation
+Evidence: file:///Users/asami/src/dev2025/cozy/target/smartdox-phase17-entry-20261116/resume-qualified-20261118/s05-candidate-revise-20261119/phase-final-review-result.json
+Phase source accepted; normal local record/commit closure follows. No later synchronization outcome is inferred.
+Source revision: b94be1660f01e5296e534b29dbacb80b5bb90ed7/df1d504bbdf3c2a0b2c0b31fac87bc03da44cedf. Source physical lines: start=34471; end=36352; net=1881. Cohort smartdox-phase17-20261116:unclassified (Step, class=unclassified, source=df1d504bbdf3c2a0b2c0b31fac87bc03da44cedf, window=2026-11-16T02:17:11.191344Z..2026-11-18T23:11:45.620789Z): eventual=5/5 (1); first-pass=0/5 (0); unknown first-pass=0; pending=0; outcomes=(accepted,5); profiles=standard@1/standard-2026-11-01; mixed=. NXR17-01 completion-ms=unavailable elapsed-ms=unavailable; NXR17-02 completion-ms=unavailable elapsed-ms=unavailable; NXR17-03 completion-ms=unavailable elapsed-ms=unavailable; NXR17-04 completion-ms=unavailable elapsed-ms=unavailable; NXR17-05 completion-ms=unavailable elapsed-ms=unavailable. codex tokens=unavailable unavailable; local tokens=unavailable unavailable. Ordinary-work observations do not establish model causality; missing resources are unavailable Issued profiles=standard@1. codex tokens=N/A (unavailable); tokens/net source line=N/A; N/A: attributable input/output usage is unavailable. local tokens=N/A (unavailable); tokens/net source line=N/A; N/A: attributable input/output usage is unavailable
+Profile standard@1; mapping=caller-standard@standard-2026-11-01; logical dispatch=Capture(standard-2026-11-01,ordinary,Vector(ordinary, difficult, hardest),DELEGATED,None,HashMap(sol-medium -> difficult, ordinary -> difficult, small -> sol-medium, difficult -> hardest, mechanical -> small)); configured=unknown; selected=caller-retained or unknown; provider observations are retained separately per execution
+Profile standard@1; mapping=caller-standard@standard-2026-11-01; logical dispatch=Capture(standard-2026-11-01,difficult,Vector(difficult, hardest),DELEGATED,None,HashMap(sol-medium -> difficult, ordinary -> difficult, small -> sol-medium, difficult -> hardest, mechanical -> small)); configured=unknown; selected=caller-retained or unknown; provider observations are retained separately per execution
+
+No benchmark or model-causality claim. Missing original endpoints, usage, timestamps and launch observations remain unavailable.
+
+Local record/commit closure is runtime-owned; later publication, return and synchronization outcomes are recorded separately.

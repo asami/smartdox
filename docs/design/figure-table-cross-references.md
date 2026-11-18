@@ -1,6 +1,6 @@
 # Numbered References and Appendices: Design
 
-Status: confirmed design; implementation pending
+Status: confirmed design; implemented; Phase release in progress
 
 ## Boundary and model
 
@@ -78,4 +78,5 @@ question marks. Keep the existing deadline and process-failure contracts.
 
 The [grammar contract](../spec/figure-table-cross-reference-grammar.md) defines
 the author-visible syntax, appendix numbering and compatibility. Executable
-specifications and native output acceptance belong to later Phase 17 stages.
+specifications and native output evidence are recorded in the Phase 17 checklist;
+independent release re-review and closure remain outstanding.
