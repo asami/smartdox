@@ -86,7 +86,8 @@ import GlossaryCollector.PROP_GLOSSARY_DIRECTORY
  *  version Jul. 13, 2026
  *  version Aug. 30, 2026
  *  version Sep. 14, 2026
- * @version Oct. 13, 2026
+ *  version Oct. 13, 2026
+ * @version Nov. 20, 2026
  * @author  ASAMI, Tomoharu
  */
 class DoxSite(
@@ -422,7 +423,29 @@ class DoxSite(
     realm.setContent("site.ttl", effectivesite.toTurtle)
     realm.setContent("metadata/documents/fragments.json", DoxSiteDocumentFragments.toJsonString(fragments))
     realm.setContent("metadata/tags/tags.json", DoxSiteTags.toJsonString(tags))
+    _build_lexidox(realm)
     realm
+  }
+
+  private def _build_lexidox(realm: Realm): Unit = config.lexidox.foreach { settings =>
+    import org.smartdox.lexidox.{LexiDoxDocumentAdapter, LexiDoxGraph, LexiDoxProducer, LexiDoxWire}
+    val inputs = ArrayBuffer.empty[LexiDoxDocumentAdapter.Input]
+    space.traverse(new DoxSiteVisitor {
+      override protected def enter_Container(node: TreeNode[Node]): Unit = _collect(node)
+      override protected def enter_Content(node: TreeNode[Node], content: Node): Unit = _collect(node)
+      private def _collect(node: TreeNode[Node]): Unit =
+        DoxSiteEffectiveContent.effectiveContent(node).foreach { effective =>
+          if (effective.getDox.head.metadata.lexidoxSource.nonEmpty)
+            inputs += LexiDoxDocumentAdapter.Input(effective.sourcePath.v, effective.getDox)
+        }
+    })
+    if (inputs.exists(_.document.head.metadata.lexidoxSource.exists(_.source.contains("<lexiref"))))
+      throw new IllegalStateException("LexiDox lexical reference parsing is not yet available")
+    val converted = LexiDoxDocumentAdapter.convert(settings, inputs.toVector)
+    val envelope = LexiDoxProducer.produce(settings, converted.entries, Vector.empty, converted.diagnostics)
+    realm.setContent("metadata/lexidox/knowledge-v1.json", LexiDoxWire.render(envelope))
+    realm.setContent("metadata/lexidox/knowledge-v1.ttl", LexiDoxGraph.turtle(envelope))
+    realm.setContent("metadata/lexidox/knowledge-v1.jsonld", LexiDoxGraph.jsonLd(envelope))
   }
 
   private def _document_fragments(context: Context): DoxSiteDocumentFragments = {
@@ -631,7 +654,8 @@ object DoxSite {
   | (?:.*[\\/])?(assets|styles|includes)[\\/].*  # static resource directories
 # Case-sensitive whole paths with slash or backslash directory boundaries.
 """
-    ).map(_.r)
+    ).map(_.r),
+    lexidox: Option[org.smartdox.lexidox.LexiDoxModel.Configuration] = None
   ) {
     def isAutoWire(p: Page): Boolean = strategy.isAutoWire(p)
     def isAutoI18n(p: Page): Boolean = strategy.isAutoI18n(p)
@@ -676,7 +700,8 @@ object DoxSite {
       siteNavigation = if (rhs.siteNavigation == Config.SiteNavigation.default) siteNavigation else rhs.siteNavigation,
       siteOutput = if (rhs.siteOutput == Config.SiteOutput.default) siteOutput else rhs.siteOutput,
       siteHeader = if (rhs.siteHeader == Config.SiteHeader.default) siteHeader else rhs.siteHeader,
-      simplemodelingOrg = simplemodelingOrg || rhs.simplemodelingOrg
+      simplemodelingOrg = simplemodelingOrg || rhs.simplemodelingOrg,
+      lexidox = lastOption(lexidox, rhs.lexidox)
     )
 
     def withSimpleModelingOrgCompatibility: Config = copy(
@@ -831,6 +856,13 @@ object DoxSite {
       )
       TreeTransformer.Config(scope)
     }
+
+    private implicit val _lexidox_space_codec: Codec.AsObject[org.smartdox.lexidox.LexiDoxModel.Space] =
+      deriveConfiguredCodec
+    private implicit val _lexidox_source_document_codec: Codec.AsObject[org.smartdox.lexidox.LexiDoxModel.SourceDocument] =
+      deriveConfiguredCodec
+    private implicit val _lexidox_configuration_codec: Codec.AsObject[org.smartdox.lexidox.LexiDoxModel.Configuration] =
+      deriveConfiguredCodec
 
     implicit val configDecoder: Decoder[Config] = deriveConfiguredDecoder
     implicit val configEncoder: Encoder[Config] = deriveConfiguredEncoder

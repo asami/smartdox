@@ -54,7 +54,8 @@ import org.smartdox.structure.ValueListProperty
  *  version Oct. 26, 2025
  *  version Nov. 30, 2025
  *  version Dec. 11, 2025
- * @version Jun.  3, 2026
+ *  version Jun.  3, 2026
+ * @version Nov. 20, 2026
  * @author  ASAMI, Tomoharu
  */
 case class DocumentMetaData(
@@ -73,7 +74,8 @@ case class DocumentMetaData(
   strategy: Set[DocumentMetaData.Strategy] = Set.empty,
   directive: DocumentMetaData.Directive = DocumentMetaData.Directive.empty,
   relations: DocumentMetaData.Relations = DocumentMetaData.Relations.empty,
-  properties: Option[Hocon] = None
+  properties: Option[Hocon] = None,
+  lexidoxSource: Option[org.smartdox.lexidox.LexiDoxSource] = None
 ) extends Explanation.Holder {
   import DocumentMetaData._
 
@@ -234,7 +236,8 @@ case class DocumentMetaData(
       strategy ++ rhs.strategy,
       directive + rhs.directive,
       relations + rhs.relations,
-      lastOption(properties, rhs.properties)
+      lastOption(properties, rhs.properties),
+      lastOption(lexidoxSource, rhs.lexidoxSource)
     )
 
   def distillLocale(p: Option[Locale]): DocumentMetaData =

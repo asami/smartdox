@@ -1,0 +1,47 @@
+Retry
+=====
+
+# HEAD
+
+lexidox {
+  version = 1
+  profile = "simplemodeling-v1"
+  space = "sales"
+  term_iri = "https://example.org/term/retry"
+  concept_iri = "https://example.org/concept/retry"
+  page_iri = "https://example.org/page/sales/retry"
+  concept_type = "process"
+  knowledge_form = "pattern"
+}
+
+# DEFINITION
+
+Repeat a failed operation.
+
+# CONTEXT
+
+Transient failures.
+
+# PROBLEM
+
+An operation may fail temporarily.
+
+# SOLUTION
+
+Retry with [backoff](https://example.org/backoff).
+
+# SOURCE
+
+The original source.
+
+# REFERENCES
+
+Further reading.
+
+# SimpleModeling
+
+Relates the pattern to the methodology.
+
+# Implementation Notes
+
+Keep this **markup**.

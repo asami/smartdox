@@ -1,0 +1,19 @@
+Legacy｜旧形式
+============
+
+# HEAD
+
+aliases = ["old term", "旧用語"]
+term_type = "process"
+
+# DEFINITION
+
+An old <dfn about="https://example.org/concept/legacy">definition</dfn>.
+
+# RELATIONS
+
+See <term ref="https://example.org/concept/legacy">the concept</term>.
+
+# SimpleModeling
+
+Existing content.

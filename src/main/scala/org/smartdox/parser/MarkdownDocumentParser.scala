@@ -21,7 +21,8 @@ import org.smartdox._
 
 /*
  * @since   Oct.  1, 2026
- * @version Oct. 13, 2026
+ *  version Oct. 13, 2026
+ * @version Nov. 20, 2026
  * @author  ASAMI, Tomoharu
  */
 private[smartdox] object MarkdownDocumentParser {
@@ -33,7 +34,8 @@ private[smartdox] object MarkdownDocumentParser {
     val extensions = java.util.Collections.singletonList(TablesExtension.create())
     val parser = Parser.builder().extensions(extensions).build()
     val document = MarkdownDocumentAst.convert(config, parser.parse(body))
-    metadata.fold(document)(Dox2ParserFrontMatter.merge(document, _))
+    val merged = metadata.fold(document)(Dox2ParserFrontMatter.merge(document, _))
+    Dox2Parser._retain_lexidox_source(merged, source)
   }
 
   private val _extensions = java.util.Collections.singletonList(TablesExtension.create())

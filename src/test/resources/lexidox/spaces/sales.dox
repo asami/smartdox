@@ -1,0 +1,17 @@
+作品
+====
+
+# HEAD
+
+lexidox {
+  version = 1
+  profile = "simplemodeling-v1"
+  space = "sales"
+  term_iri = "https://example.org/term/work"
+  concept_iri = "https://example.org/concept/sales-work"
+  page_iri = "https://example.org/page/sales/work"
+}
+
+# DEFINITION
+
+販売される作品。

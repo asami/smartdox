@@ -56,7 +56,8 @@ import Dox._
  *  version Jun. 23, 2026
  *  version Aug. 30, 2026
  *  version Sep.  8, 2026
- * @version Oct. 13, 2026
+ *  version Oct. 13, 2026
+ * @version Nov. 20, 2026
  * @author  ASAMI, Tomoharu
  */
 class Dox2Parser(context: Dox2Parser.ParseContext) {
@@ -303,9 +304,21 @@ object Dox2Parser {
     val parser = new Dox2Parser(ctx)
     val result = parser.apply(body)
     result match {
-      case ParseSuccess(dox, _) => frontmatter.fold(dox)(Dox2ParserFrontMatter.merge(dox, _))
+      case ParseSuccess(dox, _) =>
+        val merged = frontmatter.fold(dox)(Dox2ParserFrontMatter.merge(dox, _))
+        _retain_lexidox_source(merged, in)
       case ParseFailure(_, _) => RAISE.notImplementedYetDefect
       case EmptyParseResult() => RAISE.notImplementedYetDefect
+    }
+  }
+
+  private[parser] def _retain_lexidox_source(document: Document, source: String): Document = {
+    val metadata = document.head.metadata
+    if (metadata.properties.exists(_.hasPathOrNull("lexidox.version"))) {
+      val updated = metadata.copy(lexidoxSource = Some(org.smartdox.lexidox.LexiDoxSource(source)))
+      document.copy(head = document.head.withDocumentMetaData(updated))
+    } else {
+      document
     }
   }
 
