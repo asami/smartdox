@@ -30,7 +30,12 @@ operation compatibility repair boundary.
 Proposed grouping: SmartDox Phase 13 PDF input/workspace maintenance, or a
 separately scoped hygiene-only repair after the current decomposition acceptance.
 
-Task/commit: not admitted to the current repair batch.
+Task/commit: not admitted to the original Phase 13 repair batch.
+
+Planning update (2026-11-18): adopted by [Phase 18 stabilization](../../../phase/phase-18.md)
+as STAB18-B02. The current input path still contains the unclosed reader.
+The finding remains OPEN; no repair, test pass or closure is claimed by scheduling.
+See the [inventory record](../11/2026-11-18-phase18-stabilization-scope.md).
 
 ## HYG-P13-DECOMP13-03-001
 
