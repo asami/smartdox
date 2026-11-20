@@ -94,9 +94,17 @@ class DoxSite(
   val config: DoxSite.Config,
   private[doxsite] val space: Tree[Node],
   val metadata: MetaData,
-  private val _article_media_projection: Option[PublishMetadata.ArticleMediaProjection]
+  private val _article_media_projection: Option[PublishMetadata.ArticleMediaProjection],
+  private val _lexidox_inputs: Option[Vector[org.smartdox.lexidox.LexiDoxDocumentAdapter.Input]]
 ) {
   import DoxSite._
+
+  def this(
+    config: DoxSite.Config,
+    space: Tree[Node],
+    metadata: MetaData,
+    articleMediaProjection: Option[PublishMetadata.ArticleMediaProjection]
+  ) = this(config, space, metadata, articleMediaProjection, None)
 
   def this(
     config: DoxSite.Config,
@@ -430,16 +438,7 @@ class DoxSite(
   private lazy val _lexidox_data: Option[(org.smartdox.lexidox.LexiDoxModel.Envelope,
     Vector[(String, Vector[org.smartdox.lexidox.LexiDoxModel.Reference])])] = config.lexidox.map { settings =>
     import org.smartdox.lexidox.{LexiDoxDocumentAdapter, LexiDoxProducer, LexiDoxReferences}
-    val inputs = ArrayBuffer.empty[LexiDoxDocumentAdapter.Input]
-    space.traverse(new DoxSiteVisitor {
-      override protected def enter_Container(node: TreeNode[Node]): Unit = _collect(node)
-      override protected def enter_Content(node: TreeNode[Node], content: Node): Unit = _collect(node)
-      private def _collect(node: TreeNode[Node]): Unit =
-        DoxSiteEffectiveContent.effectiveContent(node).foreach { effective =>
-          if (effective.getDox.head.metadata.lexidoxSource.nonEmpty)
-            inputs += LexiDoxDocumentAdapter.Input(effective.sourcePath.v, effective.getDox)
-        }
-    })
+    val inputs = _lexidox_inputs.getOrElse(_collect_lexidox_inputs(space))
     val groups = inputs.toVector.map { input =>
       val references = LexiDoxReferences.collect(input.path, input.document).fold(
         message => throw new IllegalStateException(message), identity)
@@ -1252,6 +1251,7 @@ object DoxSite {
     )
     val metadata0 = metadata0x.copy(dashboard = DoxSiteDashboard.create(metadata0x))
     val ctx1 = ctx.withMetaData(metadata0)
+    val lexidoxinputs = config.lexidox.map(_ => _collect_lexidox_inputs(b))
     val (c, links) = _enable_link(ctx1, b, a0x)
     val metadata1 = metadata0.copy(linkCollection = links)
     val metadata = _build_site_model(metadata1, config.siteMetadata, videopublications, publicationtriples)
@@ -1259,7 +1259,22 @@ object DoxSite {
     val z = d.transform(new DoxSitePostTransformer(ctx1))
     val flusher = new CacheFlusher(ctx1)
     z.traverse(flusher)
-    new DoxSite(config, z, metadata, articleMediaProjection)
+    new DoxSite(config, z, metadata, articleMediaProjection, lexidoxinputs)
+  }
+
+  private def _collect_lexidox_inputs(space: Tree[Node]): Vector[org.smartdox.lexidox.LexiDoxDocumentAdapter.Input] = {
+    import org.smartdox.lexidox.LexiDoxDocumentAdapter
+    val inputs = ArrayBuffer.empty[LexiDoxDocumentAdapter.Input]
+    space.traverse(new DoxSiteVisitor {
+      override protected def enter_Container(node: TreeNode[Node]): Unit = _collect(node)
+      override protected def enter_Content(node: TreeNode[Node], content: Node): Unit = _collect(node)
+      private def _collect(node: TreeNode[Node]): Unit =
+        DoxSiteEffectiveContent.effectiveContent(node).foreach { effective =>
+          if (effective.getDox.head.metadata.lexidoxSource.nonEmpty)
+            inputs += LexiDoxDocumentAdapter.Input(effective.sourcePath.v, effective.getDox)
+        }
+    })
+    inputs.toVector
   }
 
   private def _deploy_video_source_pages(base: Tree[Node], videopublications: Seq[PublishMetadata.VideoPublication]): Tree[Node] = {

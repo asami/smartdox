@@ -105,6 +105,8 @@ object DoxInlineParser {
     private var _lexidox_occurrences: Option[scala.collection.mutable.ArrayBuffer[org.smartdox.lexidox.LexiDoxOccurrence]] = None
     private var _token_context: Option[String] = None
     private var _reference_offset: Int = 0
+    private var _lexidox_source: Option[Vector[String]] = None
+    private var _lexidox_positions: Option[Vector[ParseLocation]] = None
     def copy(
       isDebug: Boolean = this.isDebug,
       isLocation: Boolean = this.isLocation,
@@ -122,6 +124,8 @@ object DoxInlineParser {
       result._lexidox_occurrences = _lexidox_occurrences
       result._token_context = _token_context
       result._reference_offset = _reference_offset
+      result._lexidox_source = _lexidox_source
+      result._lexidox_positions = _lexidox_positions
       result
     }
 
@@ -194,14 +198,89 @@ object DoxInlineParser {
       _lexidox_occurrences.foreach(_ += occurrence)
     private[parser] def _lexidox_results: Vector[org.smartdox.lexidox.LexiDoxOccurrence] =
       _lexidox_occurrences.fold(Vector.empty[org.smartdox.lexidox.LexiDoxOccurrence])(_.toVector)
+    private[parser] def _with_lexidox_source(source: String): Config = {
+      val result = copy()
+      result._lexidox_source = Some(source.split("\\r\\n|\\n|\\r", -1).toVector)
+      result
+    }
+
+    // LogicalLines can anchor a joined line at its first physical line's end.
+    // Match the complete token across only the adjacent nonblank source lines.
+    private[parser] def _with_lexidox_line(text: String, origin: Option[ParseLocation]): Config = {
+      val result = copy()
+      result._lexidox_positions = for {
+        lines <- _lexidox_source
+        start <- location.orElse(origin)
+        line <- start.line
+        column <- start.offset
+        positions <- {
+          val anchor = line - 1
+          def _match_(row: Int, col: Int, requireanchor: Boolean): Option[Vector[ParseLocation]] = {
+            var pending = List((row, col, 0, Vector.empty[ParseLocation], !requireanchor))
+            var answer: Option[Vector[ParseLocation]] = None
+            while (pending.nonEmpty && answer.isEmpty) {
+              val (initialrow, initialcol, initialindex, initiallocations, crossedanchor) = pending.head
+              pending = pending.tail
+              var r = initialrow
+              var c = initialcol
+              var i = initialindex
+              var locations = initiallocations
+              while (i < text.length && r < lines.size && c < lines(r).length && text.charAt(i) == lines(r).charAt(c)) {
+                locations = locations :+ ParseLocation(start.uri, Some(r + 1), Some(c + 1))
+                c += 1
+                i += 1
+              }
+              if (i == text.length && crossedanchor) answer = Some(locations)
+              else if (i < text.length && r < lines.size - 1 && c == lines(r).length && lines(r + 1).nonEmpty) {
+                val boundary = ParseLocation(start.uri, Some(r + 1), Some(c + 1))
+                val crossed = crossedanchor || r == anchor
+                pending = (r + 1, 0, i, locations, crossed) :: pending
+                if (text.charAt(i) == ' ' || text.charAt(i) == '\n')
+                  pending = (r + 1, 0, i + 1, locations :+ boundary, crossed) :: pending
+              }
+            }
+            answer
+          }
+          if (anchor < 0 || anchor >= lines.size) None
+          else {
+            val col = column - 1
+            if (col < 0 || col > lines(anchor).length) None
+            else {
+              val exact = _match_(anchor, col, false)
+              if (exact.nonEmpty || col != lines(anchor).length) exact
+              else {
+                var first = anchor
+                while (first > 0 && lines(first - 1).nonEmpty) first -= 1
+                (first to anchor).iterator.map(row => _match_(row, 0, true)).
+                  collectFirst { case Some(x) => x }
+              }
+            }
+          }
+        }
+      } yield positions
+      result
+    }
+
     private[parser] def _lexidox_position(evt: CharEvent, end: Boolean = false): ParseLocation = {
+      val index = for {
+        token <- _token_context
+        line <- evt.location.line
+        offset <- evt.location.offset
+        parts = token.split("\n", -1)
+        if line >= 1 && line <= parts.length
+      } yield parts.take(line - 1).map(_.length + 1).sum + offset - 1
+      val mapped = for {
+        positions <- _lexidox_positions
+        i <- index
+        position <- positions.lift(i)
+      } yield if (end) position.copy(offset = position.offset.map(_ + 1)) else position
       val origin = _lexidox_origin.orElse(location)
       val line = evt.location.line.map(x => origin.flatMap(_.line).getOrElse(1) + x - 1)
       val column = evt.location.offset.map { x =>
         val base = if (evt.location.line.contains(1)) origin.flatMap(_.offset).getOrElse(1) + _reference_offset else 1
         base + x - 1 + (if (end) 1 else 0)
       }
-      ParseLocation(origin.flatMap(_.uri), line, column)
+      mapped.getOrElse(ParseLocation(origin.flatMap(_.uri), line, column))
     }
     private[parser] def _with_lexidox_opening(evt: CharEvent): Config = {
       val result = copy()

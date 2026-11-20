@@ -36,6 +36,54 @@ class LexiDoxSourceSpec extends AnyWordSpec with Matchers with GivenWhenThen {
       LexiDoxReferences.collect("reference.dox", document).map(_.size) shouldBe Right(1)
     }
 
+    "retain physical positions across a joined paragraph" in {
+      Given("the portable three-line source, with either LF or CRLF line endings")
+      val source = new String(java.nio.file.Files.readAllBytes(
+        java.nio.file.Paths.get("src/test/resources/lexidox/spaces/reference.dox")), java.nio.charset.StandardCharsets.UTF_8)
+      for (input <- Vector(source, source.replace("\n", "\r\n"))) {
+        When("the ordinary parser retains its lexical references")
+        val document = Dox2Parser.parse(input).asInstanceOf[Document]
+        val references = LexiDoxReferences.collect("spaces/reference.dox", document).toOption.get
+        Then("every reference has the physical source span and authored scope")
+        references.map(_.span.start) shouldBe Vector(LexiDoxModel.Position(10, 5),
+          LexiDoxModel.Position(11, 5), LexiDoxModel.Position(12, 5))
+        references.map(_.span.end) shouldBe Vector(LexiDoxModel.Position(10, 36),
+          LexiDoxModel.Position(11, 52), LexiDoxModel.Position(12, 36))
+        references.map(_.explicitSpace) shouldBe Vector(None, Some("history"), None)
+        references.map(_.label) shouldBe Vector("作品", "作品", "未知")
+      }
+    }
+
+    "retain repeated references after supplementary characters on joined lines" in {
+      Given("identical references following an astral character on consecutive physical lines")
+      val tag = "<lexiref term=\"作品\">作品</lexiref>"
+      val source = "参照\n===\n\n# HEAD\n\nlexidox { version = 1, space = \"sales\" }\n\n# 本文\n\n😀: " + tag + "。\n😀: " + tag + "。\n"
+      When("the ordinary parser reads the source")
+      val references = LexiDoxReferences.collect("repeated.dox", Dox2Parser.parse(source).asInstanceOf[Document]).toOption.get
+      Then("both occurrences retain distinct code-point-based physical positions")
+      references.map(_.span.start) shouldBe Vector(LexiDoxModel.Position(10, 4), LexiDoxModel.Position(11, 4))
+      references.map(_.span.end) shouldBe Vector(LexiDoxModel.Position(10, 35), LexiDoxModel.Position(11, 35))
+    }
+
+    "retain physical spans in joined English, split tags and quotations" in {
+      Given("logical lines with a synthesized separator, a retained newline, and quotation syntax")
+      val header = "参照\n===\n\n# HEAD\n\nlexidox { version = 1, space = \"sales\" }\n\n# 本文\n\n"
+      val tag = "<lexiref term=\"作品\">作品</lexiref>"
+      val cases = Vector(
+        ("Alpha " + tag + ".\n  beta " + tag + ".\n", Vector((10, 7, 10, 38), (11, 8, 11, 39))),
+        ("Alpha " + tag + ".\n  beta " + tag + ".\nGamma " + tag + ".\n", Vector((10, 7, 10, 38), (11, 8, 11, 39), (12, 7, 12, 38))),
+        ("販売: " + tag.replace(">作品", ">\n作品") + "。\n文学: " + tag + "。\n", Vector((10, 5, 11, 13), (12, 5, 12, 36))),
+        ("> 販売: " + tag + "。\n文学: " + tag + "。\n", Vector((10, 7, 10, 38), (11, 5, 11, 36)))
+      )
+      for ((body, expected) <- cases; ending <- Vector("\n", "\r\n")) {
+        When("the ordinary parser reads each physical-line variant")
+        val document = Dox2Parser.parse((header + body).replace("\n", ending)).asInstanceOf[Document]
+        val references = LexiDoxReferences.collect("variant.dox", document).toOption.get
+        Then("each occurrence identifies its exact physical start and end")
+        references.map(x => (x.span.start.line, x.span.start.column, x.span.end.line, x.span.end.column)) shouldBe expected
+      }
+    }
+
     "retain CommonMark lexical occurrence locations without changing its inline tree" in {
       Given("front matter, inline markup and a code span containing similar text")
       val source = "---\nlexidox:\n  version: 1\n  space: sales\n---\n\nprefix <lexiref term=\"作品\">表示</lexiref> and `<lexiref term=\"x\">`\n"

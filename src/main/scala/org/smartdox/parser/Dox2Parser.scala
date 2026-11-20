@@ -301,17 +301,20 @@ object Dox2Parser {
   def parse(config: Config, in: String): Dox = {
     val (body, frontmatter) = Dox2ParserFrontMatter.split(config, in)
     val puremarkdown = config.style == Config.DoxStyle.Markdown && config.markdownMode == Config.MarkdownMode.Pure
-    val selected = if (!puremarkdown && _lexidox_references_enabled(config, body))
-      config.withInlineConfig(config.linesConfig.inlineConfig._with_lexidox_references)
+    val normalized = body.replace("\r\n", "\n").replace('\r', '\n')
+    val enabled = !puremarkdown && _lexidox_references_enabled(config, normalized)
+    val parsedbody = if (enabled) normalized else body
+    val selected = if (enabled)
+      config.withInlineConfig(config.linesConfig.inlineConfig._with_lexidox_references._with_lexidox_source(parsedbody))
     else config
     val ctx = ParseContext.now(selected)
     val parser = new Dox2Parser(ctx)
-    val result = parser.apply(body)
+    val result = parser.apply(parsedbody)
     result match {
       case ParseSuccess(dox, _) =>
         val merged = frontmatter.fold(dox)(Dox2ParserFrontMatter.merge(dox, _))
         _retain_lexidox_source(merged, in, selected.linesConfig.inlineConfig._lexidox_results,
-          title = if (selected.linesConfig.inlineConfig._accept_lexidox_reference) _lexidox_title(config, body) else None)
+          title = if (selected.linesConfig.inlineConfig._accept_lexidox_reference) _lexidox_title(config, parsedbody) else None)
       case ParseFailure(_, _) => RAISE.notImplementedYetDefect
       case EmptyParseResult() => RAISE.notImplementedYetDefect
     }
