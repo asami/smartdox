@@ -56,7 +56,8 @@ import Dox._
  *  version Jun. 23, 2026
  *  version Aug. 30, 2026
  *  version Sep.  8, 2026
- * @version Oct. 13, 2026
+ *  version Oct. 13, 2026
+ * @version Nov. 20, 2026
  * @author  ASAMI, Tomoharu
  */
 class Dox2Parser(context: Dox2Parser.ParseContext) {
@@ -72,7 +73,7 @@ class Dox2Parser(context: Dox2Parser.ParseContext) {
       ParseSuccess(MarkdownDocumentParser.parse(context, s))
     else {
       val blocks = LogicalBlocks.parse(config.blocksConfig, s)
-      apply(blocks)
+      new Dox2ParserDocumentAssembly(context, Some(s))(blocks)
     }
   }
 
@@ -299,13 +300,65 @@ object Dox2Parser {
 
   def parse(config: Config, in: String): Dox = {
     val (body, frontmatter) = Dox2ParserFrontMatter.split(config, in)
-    val ctx = ParseContext.now(config)
+    val puremarkdown = config.style == Config.DoxStyle.Markdown && config.markdownMode == Config.MarkdownMode.Pure
+    val selected = if (!puremarkdown && _lexidox_references_enabled(config, body))
+      config.withInlineConfig(config.linesConfig.inlineConfig._with_lexidox_references)
+    else config
+    val ctx = ParseContext.now(selected)
     val parser = new Dox2Parser(ctx)
     val result = parser.apply(body)
     result match {
-      case ParseSuccess(dox, _) => frontmatter.fold(dox)(Dox2ParserFrontMatter.merge(dox, _))
+      case ParseSuccess(dox, _) =>
+        val merged = frontmatter.fold(dox)(Dox2ParserFrontMatter.merge(dox, _))
+        _retain_lexidox_source(merged, in, selected.linesConfig.inlineConfig._lexidox_results,
+          title = if (selected.linesConfig.inlineConfig._accept_lexidox_reference) _lexidox_title(config, body) else None)
       case ParseFailure(_, _) => RAISE.notImplementedYetDefect
       case EmptyParseResult() => RAISE.notImplementedYetDefect
+    }
+  }
+
+  // Use the existing logical-block and HEAD property parsers to discover the
+  // profile before inline nodes are constructed; ordinary documents retain the
+  // original inline grammar.
+  private def _lexidox_references_enabled(config: Config, source: String): Boolean = {
+    def _sections_(blocks: LogicalBlocks): Vector[LogicalSection] =
+      blocks.sections.flatMap(section => Vector(section) ++ _sections_(section.blocks))
+    val blocks = LogicalBlocks.parse(config.blocksConfig, source)
+    _sections_(blocks).filter(_.keyForModel == "head").exists { section =>
+      section.blocks.blocks.headOption.collect {
+        case paragraph: LogicalParagraph => paragraph.lines.lines.flatMap(_.physicalLines).mkString("\n")
+      }.flatMap(text => DocumentPropertiesParser.parse(text).toOption).
+        exists(_.hasPathOrNull("lexidox.version"))
+    }
+  }
+
+  private def _lexidox_title(config: Config, source: String): Option[org.smartdox.lexidox.LexiDoxTitle] = {
+    import org.smartdox.lexidox.{LexiDoxModel, LexiDoxTitle}
+    if (config.style != Config.DoxStyle.SmartDox) None
+    else {
+      val lines = source.split("\r\n|\n|\r", -1).toVector
+      val blocks = LogicalBlocks.parse(config.blocksConfig, source)
+      for {
+        section <- blocks.sections.find(_.mark.contains("="))
+        location <- section.location
+        line <- location.line
+        text <- lines.lift(line - 1)
+        if text.nonEmpty
+      } yield LexiDoxTitle(LexiDoxModel.Position(line, 1),
+        LexiDoxModel.Position(line, text.codePointCount(0, text.length) + 1))
+    }
+  }
+
+  private[parser] def _retain_lexidox_source(document: Document, source: String,
+    occurrences: Vector[org.smartdox.lexidox.LexiDoxOccurrence] = Vector.empty,
+    headings: Vector[org.smartdox.lexidox.LexiDoxHeading] = Vector.empty,
+    title: Option[org.smartdox.lexidox.LexiDoxTitle] = None): Document = {
+    val metadata = document.head.metadata
+    if (metadata.properties.exists(_.hasPathOrNull("lexidox.version"))) {
+      val updated = metadata.copy(lexidoxSource = Some(org.smartdox.lexidox.LexiDoxSource(source, occurrences, headings, title)))
+      document.copy(head = document.head.withDocumentMetaData(updated))
+    } else {
+      document
     }
   }
 

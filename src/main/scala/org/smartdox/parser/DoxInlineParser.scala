@@ -100,6 +100,9 @@ object DoxInlineParser {
     private var _resource_origin: ResourceOrigin = ResourceOrigin.Absent
     private var _source_identity: Option[String] = None
     private var _numbered_reference_enabled: Boolean = false
+    private var _lexidox_reference_enabled: Boolean = false
+    private var _lexidox_origin: Option[ParseLocation] = None
+    private var _lexidox_occurrences: Option[scala.collection.mutable.ArrayBuffer[org.smartdox.lexidox.LexiDoxOccurrence]] = None
     private var _token_context: Option[String] = None
     private var _reference_offset: Int = 0
     def copy(
@@ -114,6 +117,9 @@ object DoxInlineParser {
       result._resource_origin = _resource_origin
       result._source_identity = _source_identity
       result._numbered_reference_enabled = _numbered_reference_enabled
+      result._lexidox_reference_enabled = _lexidox_reference_enabled
+      result._lexidox_origin = _lexidox_origin
+      result._lexidox_occurrences = _lexidox_occurrences
       result._token_context = _token_context
       result._reference_offset = _reference_offset
       result
@@ -177,6 +183,32 @@ object DoxInlineParser {
     def useUnderscore: Boolean = markdown.isItalic || markdown.isItalic2 || orgmode.isUnderline
     def useBackQuote: Boolean = markdown.isBackQuote
     def useTilde: Boolean = orgmode.isVerbatim
+    private[parser] def _with_lexidox_references: Config = {
+      val result = copy()
+      result._lexidox_reference_enabled = true
+      result._lexidox_occurrences = Some(scala.collection.mutable.ArrayBuffer.empty)
+      result
+    }
+    private[parser] def _accept_lexidox_reference: Boolean = _lexidox_reference_enabled
+    private[parser] def _record_lexidox(occurrence: org.smartdox.lexidox.LexiDoxOccurrence): Unit =
+      _lexidox_occurrences.foreach(_ += occurrence)
+    private[parser] def _lexidox_results: Vector[org.smartdox.lexidox.LexiDoxOccurrence] =
+      _lexidox_occurrences.fold(Vector.empty[org.smartdox.lexidox.LexiDoxOccurrence])(_.toVector)
+    private[parser] def _lexidox_position(evt: CharEvent, end: Boolean = false): ParseLocation = {
+      val origin = _lexidox_origin.orElse(location)
+      val line = evt.location.line.map(x => origin.flatMap(_.line).getOrElse(1) + x - 1)
+      val column = evt.location.offset.map { x =>
+        val base = if (evt.location.line.contains(1)) origin.flatMap(_.offset).getOrElse(1) + _reference_offset else 1
+        base + x - 1 + (if (end) 1 else 0)
+      }
+      ParseLocation(origin.flatMap(_.uri), line, column)
+    }
+    private[parser] def _with_lexidox_opening(evt: CharEvent): Config = {
+      val result = copy()
+      result._lexidox_origin = location
+      result.withLocation(Some(_lexidox_position(evt)))
+    }
+
     private[parser] def _with_numbered_references: Config = {
       val result = copy()
       result._numbered_reference_enabled = true
@@ -427,7 +459,8 @@ object DoxInlineParser {
       (ParseMessageSequence.empty, ParseResult.empty, open_Angle_Bracket_State(evt))
 
     protected def open_Angle_Bracket_State(evt: CharEvent): DoxInlineParseState =
-      open_Angle_Bracket_State(evt.c)
+      if (config._accept_lexidox_reference) OpenTagState(config._with_lexidox_opening(evt), this)
+      else open_Angle_Bracket_State(evt.c)
 
     protected def open_Angle_Bracket_State(c: Char): DoxInlineParseState =
       OpenTagState(config, this)

@@ -1,0 +1,12 @@
+参照
+====
+
+# HEAD
+
+lexidox { version = 1, space = "sales" }
+
+# 本文
+
+販売: <lexiref term="作品">作品</lexiref>。
+文学: <lexiref term="作品" space="history">作品</lexiref>。
+不明: <lexiref term="未知">未知</lexiref>。

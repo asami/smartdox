@@ -2,6 +2,7 @@ package org.smartdox.parser
 
 import org.goldenport.RAISE
 import org.goldenport.parser._
+import org.goldenport.collection.VectorMap
 import org.smartdox._
 import DoxInlineParser.{
   ChildDoxInlineParseState,
@@ -77,8 +78,13 @@ object DoxInlineXmlParser {
       leave_to(dox)
     }
 
-    private[parser] def _create_dox(doxes: Seq[Dox]): Dox =
-      Dox.attachLocation(Dox.create(tagName, attrs, doxes), config.location)
+    private[parser] def _create_dox(doxes: Seq[Dox]): Dox = {
+      val element = if (tagName == "lexiref" && config._accept_lexidox_reference)
+        Html5Inline("lexiref", VectorMap(attrs), doxes.toList)
+      else
+        Dox.create(tagName, attrs, doxes)
+      Dox.attachLocation(element, config.location)
+    }
 
     def parseInlineContents(s: String): List[Dox] =
       _normalize(DoxInlineParser.parse(config, s))
@@ -134,6 +140,12 @@ object DoxInlineXmlParser {
           // Proper closing tag: finalize content and return with child elements preserved
           val xs = parent.parseInlineContents(parent.cs.mkString)
           val dox = parent._create_dox(xs)
+          if (parent.tagName == "lexiref" && config._accept_lexidox_reference) {
+            val attrs = VectorMap(parent.attrs)
+            config._record_lexidox(org.smartdox.lexidox.LexiDoxOccurrence(
+              attrs.get("term"), attrs.get("space"), parent.config.location,
+              Some(config._lexidox_position(evt, end = true))))
+          }
           parent.parent match {
             case gp: XmlState =>
               // Append the rendered markup (with attributes preserved) to the outer XmlState buffer

@@ -38,6 +38,13 @@ object DocumentPropertiesParser {
           getOrElse(ConfigFactory.parseString(s))
     }
 
+  /** Ordered form of the existing HEAD shorthand, before Config merges names. */
+  def orderedShorthand(p: String): Option[Vector[(String, String)]] =
+    if (_is_properties(p)) Some(_property_entries(p).map { case (key, value) =>
+      val parsed = ConfigFactory.parseString("v = " + _quote_property_value(value))
+      key -> parsed.getString("v")
+    }) else None
+
   private def _parse_properties(p: String): Option[Hocon] =
     if (_is_properties(p))
       Some(ConfigFactory.parseString(_property_entries(p).map {

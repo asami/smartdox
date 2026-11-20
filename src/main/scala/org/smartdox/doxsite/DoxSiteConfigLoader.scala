@@ -13,7 +13,8 @@ import DoxSite._
 
 /*
  * @since   Aug. 30, 2026
- * @version Aug. 30, 2026
+ *  version Aug. 30, 2026
+ * @version Nov. 20, 2026
  * @author  ASAMI, Tomoharu
  */
 private[doxsite] object DoxSiteConfigLoader {
@@ -67,6 +68,7 @@ private[doxsite] object DoxSiteConfigLoader {
       sitenavigation <- _site_navigation(json.hcursor.downField("site").downField("navigation").focus)
       siteoutput <- _site_output(json.hcursor.downField("site").downField("output").focus)
       siteheader <- _site_header(json.hcursor.downField("site").downField("header").focus)
+      lexidox <- _lexidox(json.hcursor.downField("lexidox").focus)
     } yield {
       val config = Config(
         None,
@@ -77,7 +79,8 @@ private[doxsite] object DoxSiteConfigLoader {
         siteOutput = siteoutput,
         siteHeader = siteheader,
         simplemodelingOrg = simplemodelingorg,
-        origin = None
+        origin = None,
+        lexidox = lexidox
       )
       if (simplemodelingorg)
         config.withSimpleModelingOrgCompatibility
@@ -85,6 +88,29 @@ private[doxsite] object DoxSiteConfigLoader {
         config
     }
     c.take
+  }
+
+  private def _lexidox(json: Option[Json]): Consequence[Option[org.smartdox.lexidox.LexiDoxModel.Configuration]] = {
+    import org.smartdox.lexidox.LexiDoxModel.{Configuration, SourceDocument, Space}
+    json match {
+      case None => Consequence.success(None)
+      case Some(value) =>
+        val cursor = value.hcursor
+        val parsed = for {
+          spaces <- cursor.downField("spaces").as[Vector[Json]]
+          sources <- cursor.downField("source_documents").as[Vector[Json]]
+          parsedspaces <- spaces.foldLeft[Decoder.Result[Vector[Space]]](Right(Vector.empty)) { (acc, item) =>
+            for { xs <- acc; id <- item.hcursor.downField("id").as[String]; iri <- item.hcursor.downField("iri").as[String] } yield xs :+ Space(id, iri)
+          }
+          parsedsources <- sources.foldLeft[Decoder.Result[Vector[SourceDocument]]](Right(Vector.empty)) { (acc, item) =>
+            for { xs <- acc; path <- item.hcursor.downField("path").as[String]; iri <- item.hcursor.downField("iri").as[String] } yield xs :+ SourceDocument(path, iri)
+          }
+        } yield Configuration(parsedspaces, parsedsources)
+        parsed match {
+          case Right(config) => Consequence.success(Some(config))
+          case Left(error) => Consequence.syntaxErrorFault(error.toString)
+        }
+    }
   }
 
   private def _simplemodeling_org(json: Json): Consequence[Boolean] =

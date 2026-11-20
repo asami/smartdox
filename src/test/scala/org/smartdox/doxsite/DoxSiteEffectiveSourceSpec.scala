@@ -77,6 +77,71 @@ class DoxSiteEffectiveSourceSpec extends AnyWordSpec with Matchers with GivenWhe
       }
     }
 
+    "LexiDox output" should {
+      "exclude references from an unsupported version" in {
+        Given("a valid page and a reference-only source declaring version two")
+        val dir = _fixture()
+        try {
+          val sales = new String(Files.readAllBytes(Paths.get("src/test/resources/lexidox/spaces/sales.dox")), StandardCharsets.UTF_8)
+          val reference = "参照\n====\n\n# HEAD\n\nlexidox { version = 2, space = \"sales\" }\n\n# 本文\n\n<lexiref term=\"作品\">作品表示</lexiref>\n"
+          _write(dir.resolve("sales.dox"), sales)
+          _write(dir.resolve("reference.dox"), reference)
+          val settings = org.smartdox.lexidox.LexiDoxModel.Configuration(
+            Vector(org.smartdox.lexidox.LexiDoxModel.Space("sales", "https://example.org/space/sales")),
+            Vector(org.smartdox.lexidox.LexiDoxModel.SourceDocument("sales.dox", "https://example.org/source/sales")))
+          val context = Context.create()
+          val config = DoxSite.Config.default.copy(strategy = DoxSite.Strategy.Full, lexidox = Some(settings))
+          When("the ordinary site builder renders the source")
+          val realm = DoxSite.create(context, dir.toFile, None, config).toRealm(context)
+          implicit val i18ncontext = context.i18NContext
+          val json = realm.getString("metadata/lexidox/knowledge-v1.json").get
+          val html = realm.getString("en/reference.html").get
+          Then("the version diagnostic remains, without a reference or link")
+          json should include ("LEX_VERSION")
+          io.circe.parser.parse(json).toOption.get.hcursor.get[Vector[io.circe.Json]]("references").toOption.get shouldBe empty
+          html should include ("作品表示")
+          html should not include ("href=\"https://example.org/page/sales/work\"")
+        } finally { _delete(dir) }
+      }
+
+      "publish resolved references and leave failed references unlinked" in {
+        Given("a portable LexiDox page and a source with one resolved and one undefined reference")
+        val dir = _fixture()
+        try {
+          val sales = new String(Files.readAllBytes(Paths.get("src/test/resources/lexidox/spaces/sales.dox")), StandardCharsets.UTF_8)
+          val reference = "参照\n====\n\n# HEAD\n\nlexidox { version = 1, space = \"sales\" }\n\n# 本文\n\n<lexiref term=\"作品\">作品表示</lexiref> と <lexiref term=\"未知\">未知表示</lexiref>。\n"
+          _write(dir.resolve("sales.dox"), sales)
+          _write(dir.resolve("reference.dox"), reference)
+          val settings = org.smartdox.lexidox.LexiDoxModel.Configuration(
+            Vector(org.smartdox.lexidox.LexiDoxModel.Space("sales", "https://example.org/space/sales")),
+            Vector(org.smartdox.lexidox.LexiDoxModel.SourceDocument("sales.dox", "https://example.org/source/sales")))
+          val context = Context.create()
+          val config = DoxSite.Config.default.copy(strategy = DoxSite.Strategy.Full, lexidox = Some(settings))
+
+          When("the normal site builder generates its realm")
+          val site = DoxSite.create(context, dir.toFile, None, config)
+          val realm = site.toRealm(context)
+          implicit val i18ncontext = context.i18NContext
+          val json = realm.getString("metadata/lexidox/knowledge-v1.json").get
+          val turtle = realm.getString("metadata/lexidox/knowledge-v1.ttl").get
+          val html = realm.getString("en/reference.html").get
+
+          Then("the interchange, graph and rendered references use the same resolution")
+          json should include ("https://example.org/page/sales/work")
+          json should include ("LEX_REFERENCE_UNDEFINED")
+          turtle should include ("https://example.org/concept/sales-work")
+          html should include ("href=\"https://example.org/page/sales/work\"")
+          html should include ("作品表示")
+          html should include ("未知表示")
+          html should not include ("<lexiref")
+          import scala.collection.JavaConverters._
+          org.jsoup.Jsoup.parse(html).select("a").asScala.exists(_.text().contains("未知表示")) shouldBe false
+        } finally {
+          _delete(dir)
+        }
+      }
+    }
+
     "Document Project public input selection" which {
       "keep subordinate and review sources outside the public page candidates" in {
         Given("a canonical package index alongside subordinate Dox and private Dox and Markdown review sources")

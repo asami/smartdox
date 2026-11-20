@@ -1,0 +1,17 @@
+作品
+====
+
+# HEAD
+
+lexidox {
+  version = 1
+  profile = "simplemodeling-v1"
+  space = "history"
+  term_iri = "https://example.org/term/work"
+  concept_iri = "https://example.org/concept/literary-work"
+  page_iri = "https://example.org/page/history/work"
+}
+
+# DEFINITION
+
+文学史の作品。
