@@ -2,6 +2,7 @@ package org.smartdox.lexidox
 
 import io.circe.Json
 import LexiDoxModel._
+import LexiDoxPresentation.{Selector, Preference, Presentation}
 
 /* @since Nov. 20, 2026 */
 /** The ordered wire representation. Optional members are omitted. */
@@ -17,7 +18,8 @@ object LexiDoxWire {
     "pages" -> Json.fromValues(envelope.pages.map(_page)),
     "references" -> Json.fromValues(envelope.references.map(_reference)),
     "diagnostics" -> Json.fromValues(envelope.diagnostics.map(_diagnostic))
-  ) ++ envelope.extensions)
+  ) ++ (if (envelope.presentationDiagnostics.nonEmpty) Vector("presentation_diagnostics" ->
+    Json.fromValues(envelope.presentationDiagnostics.map(_diagnostic))) else Vector.empty) ++ envelope.extensions)
 
   // Pages have a stable v1 identity; other arrays retain conservative value matching.
   private def _overlay(current: Json, baseline: Json, original: Json, root: Boolean = false): Json = {
@@ -101,7 +103,19 @@ object LexiDoxWire {
   ) ++ p.conceptType.toVector.map(x => "concept_type" -> Json.fromString(x)) ++
     p.knowledgeForm.toVector.map(x => "knowledge_form" -> Json.fromString(x)) ++ Vector(
       "sections" -> Json.fromValues(p.sections.map(_section)),
-      "metadata" -> Json.fromValues(p.metadata.map(_property))) ++ p.extensions)
+      "metadata" -> Json.fromValues(p.metadata.map(_property))) ++
+    p.presentation.toVector.map(x => "presentation" -> _presentation(x)) ++ p.extensions)
+  private def _selector(p: Selector): Json = Json.obj(
+    "collection" -> Json.fromString(p.collection), "language" -> Json.fromString(p.language),
+    "text" -> Json.fromString(p.text), "span" -> _span(p.span))
+  private def _preference(p: Preference): Json = Json.obj(
+    "document_language" -> Json.fromString(p.documentLanguage), "label" -> _selector(p.label), "span" -> _span(p.span))
+  private def _presentation(p: Presentation): Json = Json.fromFields(Vector(
+    "version" -> Json.fromInt(p.version), "original" -> _selector(p.original),
+    "role" -> Json.fromString(p.role), "span" -> _span(p.span)) ++
+    (if (p.canonicalPresent || p.canonical.nonEmpty) Vector("canonical" -> Json.fromValues(p.canonical.map(_selector))) else Vector.empty) ++
+    p.establishedJapanese.toVector.map(x => "established_japanese" -> _selector(x)) ++
+    (if (p.preferencesPresent || p.preferences.nonEmpty) Vector("preferences" -> Json.fromValues(p.preferences.map(_preference))) else Vector.empty))
   private def _candidate(p: Candidate): Json = Json.obj(
     "space" -> Json.fromString(p.space), "term_iri" -> Json.fromString(p.termIri),
     "concept_iri" -> Json.fromString(p.conceptIri), "page_iri" -> Json.fromString(p.pageIri))
@@ -116,8 +130,9 @@ object LexiDoxWire {
     case Failed(indexes) => Json.obj("status" -> Json.fromString("failed"),
       "diagnostic_indexes" -> Json.fromValues(indexes.map(Json.fromInt)))
   }
-  private def _reference(p: Reference): Json = Json.obj("label" -> Json.fromString(p.label),
-    "span" -> _span(p.span), "scope" -> _scope(p.scope), "resolution" -> _resolution(p.resolution))
+  private def _reference(p: Reference): Json = Json.fromFields(Vector("label" -> Json.fromString(p.label),
+    "span" -> _span(p.span), "scope" -> _scope(p.scope), "resolution" -> _resolution(p.resolution)) ++
+    p.visibleText.toVector.map(x => "visible_text" -> Json.fromString(x)))
   private def _diagnostic(p: Diagnostic): Json = Json.fromFields(Vector(
     "code" -> Json.fromString(p.code), "severity" -> Json.fromString(p.severity),
     "message" -> Json.fromString(p.message)) ++ p.span.toVector.map(x => "span" -> _span(x)) ++

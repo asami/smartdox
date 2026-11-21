@@ -1,0 +1,10 @@
+References
+==========
+
+# HEAD
+
+lexidox { version = 1, space = "software-architecture" }
+
+# BODY
+
+Use <lexiref term="Retry">the <em>retry</em> pattern</lexiref> and <lexiref term="Backoff">backoff</lexiref>.

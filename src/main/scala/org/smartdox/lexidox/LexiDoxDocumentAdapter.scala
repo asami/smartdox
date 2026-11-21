@@ -16,7 +16,8 @@ import LexiDoxModel._
   */
 object LexiDoxDocumentAdapter {
   final case class Input(path: String, document: Document)
-  final case class Result(entries: Vector[LexiDoxProducer.Entry], diagnostics: Vector[Diagnostic])
+  final case class Result(entries: Vector[LexiDoxProducer.Entry], diagnostics: Vector[Diagnostic],
+    presentationDiagnostics: Vector[Diagnostic] = Vector.empty)
 
   def convert(configuration: Configuration, inputs: Vector[Input]): Result =
     inputs.foldLeft(Result(Vector.empty, Vector.empty)) { (result, input) =>
@@ -29,7 +30,8 @@ object LexiDoxDocumentAdapter {
         if hocon.hasPathOrNull("lexidox.version")
       } yield _convert(configuration, input, text, hocon)
       converted.fold(result) { item =>
-        result.copy(entries = result.entries ++ item.entries, diagnostics = result.diagnostics ++ item.diagnostics)
+        result.copy(entries = result.entries ++ item.entries, diagnostics = result.diagnostics ++ item.diagnostics,
+          presentationDiagnostics = result.presentationDiagnostics ++ item.presentationDiagnostics)
       }
     }
 
@@ -133,8 +135,11 @@ object LexiDoxDocumentAdapter {
         val entry = Page(profile.get, space.get, spaceentry.get.iri, term.get, concept.get, page.get, sourceiri.get,
           _titles(input.document, title), _aliases(input.document, ordered.get), headtype.orElse(legacytype), _string_("knowledge_form").map(_.toLowerCase(java.util.Locale.ROOT)),
           sections.toOption.get, ordered.get.filterNot(_.name == "lexidox"))
-        Result(Vector(LexiDoxProducer.Entry(entry, titlespan,
-          Vector("space", "term_iri", "page_iri").flatMap(name => _span_(name).map(name -> _)), authoredtitle.isDefined)), Vector.empty)
+        val presentation = declarations.map(x => LexiDoxPresentation.parse(entry, x.declarations, x.firstLine, input.path)).
+          getOrElse((None, Vector.empty[Diagnostic]))
+        Result(Vector(LexiDoxProducer.Entry(entry.copy(presentation = presentation._1), titlespan,
+          Vector("space", "term_iri", "page_iri").flatMap(name => _span_(name).map(name -> _)), authoredtitle.isDefined)),
+          Vector.empty, presentation._2)
       }
     }
   }

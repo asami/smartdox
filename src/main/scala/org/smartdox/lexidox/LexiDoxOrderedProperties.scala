@@ -54,6 +54,93 @@ object LexiDoxOrderedProperties {
     _scan_(source, 0, "").orElse(_yaml_declarations(source))
   }
 
+  /** Nested declarations of a raw presentation object, before HOCON merges keys. */
+  final case class PresentationDeclaration(name: String, value: String, keyStart: Position, keyEnd: Position,
+    valueStart: Position, valueEnd: Position, children: Vector[PresentationDeclaration])
+
+  def presentationDeclarations(declaration: Declaration, firstLine: Int): Option[Vector[PresentationDeclaration]] = {
+    val text = declaration.value
+    def _position_(offset: Int): Position = {
+      val prefix = text.substring(0, offset)
+      val lines = prefix.count(_ == '\n')
+      val last = prefix.lastIndexOf('\n') + 1
+      val column = prefix.codePointCount(last, prefix.length) + 1
+      Position(declaration.valueStart.line + firstLine - 1 + lines,
+        if (lines == 0) declaration.valueStart.column + column - 1 else column)
+    }
+    def _array_ranges_(start: Int, end: Int): Option[Vector[(Int, Int)]] = {
+      val ranges = Vector.newBuilder[(Int, Int)]
+      var item = start
+      var pos = start
+      var depth = 0
+      var quote = false
+      var escape = false
+      while (pos < end) {
+        val c = text.charAt(pos)
+        if (quote) {
+          if (escape) escape = false else if (c == '\\') escape = true else if (c == '"') quote = false
+        } else if (c == '"') quote = true
+        else if (c == '#' || (c == '/' && pos + 1 < end && text.charAt(pos + 1) == '/')) {
+          while (pos < end && text.charAt(pos) != '\n' && text.charAt(pos) != '\r') pos += 1
+        } else if (c == '{' || c == '[') depth += 1
+        else if (c == '}' || c == ']') depth -= 1
+        else if (c == ',' && depth == 0) { ranges += ((item, pos)); item = pos + 1 }
+        if (depth < 0) return None
+        pos += 1
+      }
+      if (quote || depth != 0) None else { ranges += ((item, end)); Some(ranges.result()) }
+    }
+    def _bounds_(start: Int, end: Int): (Int, Int) = {
+      var pos = start
+      var first = end
+      var last = start
+      var quote = false
+      var escape = false
+      while (pos < end) {
+        val c = text.charAt(pos)
+        if (!quote && (c == '#' || (c == '/' && pos + 1 < end && text.charAt(pos + 1) == '/'))) {
+          while (pos < end && text.charAt(pos) != '\n' && text.charAt(pos) != '\r') pos += 1
+        } else {
+          if (!c.isWhitespace || quote) { if (first == end) first = pos; last = pos + 1 }
+          if (quote) {
+            if (escape) escape = false else if (c == '\\') escape = true else if (c == '"') quote = false
+          } else if (c == '"') quote = true
+          pos += 1
+        }
+      }
+      (first, last)
+    }
+    def _children_(start: Int, end: Int): Option[Vector[PresentationDeclaration]] = {
+      val (begin, finish) = _bounds_(start, end)
+      if (begin >= finish) Some(Vector.empty)
+      else if (text.charAt(begin) == '{' && text.charAt(finish - 1) == '}') {
+        _fields(text.substring(begin + 1, finish - 1)).flatMap { fields =>
+          val items = fields.map { field =>
+            val base = begin + 1
+            _children_(base + field.valueStart, base + field.valueEnd).map { children =>
+              PresentationDeclaration(field.name, field.value, _position_(base + field.keyStart),
+                _position_(base + field.keyEnd), _position_(base + field.valueStart),
+                _position_(base + field.valueEnd), children)
+            }
+          }
+          if (items.forall(_.isDefined)) Some(items.flatten) else None
+        }
+      } else if (text.charAt(begin) == '[' && text.charAt(finish - 1) == ']') {
+        _array_ranges_(begin + 1, finish - 1).flatMap { ranges =>
+          val items = ranges.filter { case (a, b) => text.substring(a, b).trim.nonEmpty }.map { case (a, b) =>
+            _children_(a, b).map { children =>
+              val (first, last) = _bounds_(a, b)
+              PresentationDeclaration("", text.substring(first, last), _position_(first), _position_(first),
+                _position_(first), _position_(last), children)
+            }
+          }
+          if (items.forall(_.isDefined)) Some(items.flatten) else None
+        }
+      } else Some(Vector.empty)
+    }
+    _children_(0, text.length)
+  }
+
   private def _yaml_declarations(source: String): Option[Vector[Declaration]] =
     Try(new Yaml().compose(new java.io.StringReader(source))).toOption.flatMap {
       case root: MappingNode =>

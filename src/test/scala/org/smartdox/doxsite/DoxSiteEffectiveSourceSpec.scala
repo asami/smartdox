@@ -162,6 +162,56 @@ class DoxSiteEffectiveSourceSpec extends AnyWordSpec with Matchers with GivenWhe
         } finally { _delete(dir) }
       }
 
+      "produce presentation metadata from physical and virtual authored sources" in {
+        Given("the portable Retry, invalid presentation, reference and legacy sources")
+        val dir = _fixture()
+        try {
+          val input = Realm.create()
+          val root = Paths.get("src/test/resources/lexidox/presentation-v1")
+          Vector("retry", "invalid", "reference", "legacy").foreach { name =>
+            val path = s"presentation/$name.dox"
+            val source = new String(Files.readAllBytes(root.resolve(path)), StandardCharsets.UTF_8)
+            _write(dir.resolve(path), source)
+            input.backend.setContent(path, Realm.StringData(source))
+          }
+          import org.smartdox.lexidox.LexiDoxModel._
+          val settings = Configuration(Vector(Space("software-architecture", "https://example.org/space/software-architecture")),
+            Vector(SourceDocument("presentation/retry.dox", "https://example.org/source/retry"),
+              SourceDocument("presentation/invalid.dox", "https://example.org/source/invalid")))
+          val config = DoxSite.Config.default.copy(strategy = DoxSite.Strategy.Full, lexidox = Some(settings))
+          val context = Context.create()
+          implicit val i18ncontext = context.i18NContext
+
+          When("both ordinary site routes render the same authored input")
+          val outputs = Vector(DoxSite.create(context, dir.toFile, None, config).toRealm(context),
+            DoxSite.create(context, input, None, config).toRealm(context))
+
+          Then("the valid extension and authored visible text are emitted separately from source errors")
+          outputs.foreach { output =>
+            val json = output.getString("metadata/lexidox/knowledge-v1.json").get
+            val root = io.circe.parser.parse(json).toOption.get.hcursor
+            val pages = root.get[Vector[io.circe.Json]]("pages").toOption.get
+            val retry = pages.find(_.hcursor.get[String]("page_iri").toOption.contains("https://example.org/page/retry")).get.hcursor
+            output.getString("en/presentation/retry.html").get should include ("class=\"reference-section\"")
+            retry.get[Vector[io.circe.Json]]("sections").toOption.get.map(
+              _.hcursor.get[String]("original_heading").toOption.get) shouldBe
+              Vector("DEFINITION", "CONTEXT", "PROBLEM", "SOLUTION", "CONSEQUENCES")
+            retry.downField("presentation").get[Int]("version").toOption shouldBe Some(1)
+            retry.downField("presentation").downField("original").get[String]("text").toOption shouldBe Some("Retry")
+            val invalid = pages.find(_.hcursor.get[String]("page_iri").toOption.contains("https://example.org/page/backoff")).get.hcursor
+            invalid.downField("presentation").focus shouldBe None
+            val diagnostics = root.get[Vector[io.circe.Json]]("presentation_diagnostics").toOption.get
+            diagnostics.map(_.hcursor.get[String]("code").toOption.get) should contain ("LEX_PRESENTATION_DUPLICATE")
+            val refs = root.get[Vector[io.circe.Json]]("references").toOption.get
+            refs.find(_.hcursor.get[String]("label").toOption.contains("Retry")).get.hcursor.get[String]("visible_text").toOption shouldBe Some("the retry pattern")
+            output.getString("en/presentation/reference.html").get should include ("<em>retry</em>")
+            output.getString("metadata/lexidox/knowledge-v1.ttl").get should include ("https://example.org/concept/retry")
+            output.getString("metadata/lexidox/knowledge-v1.jsonld").get should include ("https://example.org/concept/retry")
+            output.getString("en/presentation/legacy.html").get should include ("Existing content")
+          }
+        } finally { _delete(dir) }
+      }
+
       "exclude references from an unsupported version" in {
         Given("a valid page and a reference-only source declaring version two")
         val dir = _fixture()

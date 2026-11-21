@@ -448,7 +448,7 @@ class DoxSite(
       (input.path, references, supported)
     }
     val converted = LexiDoxDocumentAdapter.convert(settings, inputs.toVector)
-    val envelope = LexiDoxProducer.produce(settings, converted.entries, groups.filter(_._3).flatMap(_._2), converted.diagnostics)
+    val envelope = LexiDoxProducer.produce(settings, converted.entries, groups.filter(_._3).flatMap(_._2), converted.diagnostics).copy(presentationDiagnostics = converted.presentationDiagnostics)
     var offset = 0
     val resolved = groups.map { case (path, references, supported) =>
       val values = if (supported) {

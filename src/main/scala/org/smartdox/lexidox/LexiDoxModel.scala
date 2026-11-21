@@ -38,7 +38,8 @@ object LexiDoxModel {
     knowledgeForm: Option[String],
     sections: Vector[Section],
     metadata: Vector[Property],
-    extensions: Vector[(String, Json)] = Vector.empty
+    extensions: Vector[(String, Json)] = Vector.empty,
+    presentation: Option[LexiDoxPresentation.Presentation] = None
   )
   final case class Candidate(space: String, termIri: String, conceptIri: String, pageIri: String)
   final case class Diagnostic(
@@ -56,14 +57,16 @@ object LexiDoxModel {
   sealed trait Resolution
   final case class Resolved(candidate: Candidate) extends Resolution
   final case class Failed(diagnosticIndexes: Vector[Int]) extends Resolution
-  final case class Reference(label: String, span: Span, scope: Scope, resolution: Resolution)
+  final case class Reference(label: String, span: Span, scope: Scope, resolution: Resolution, visibleText: Option[String] = None)
   final case class Envelope(
     spaces: Vector[Space],
     pages: Vector[Page],
     references: Vector[Reference],
     diagnostics: Vector[Diagnostic],
     extensions: Vector[(String, Json)] = Vector.empty,
-    wireSnapshot: Option[(Json, Json)] = None
+    wireSnapshot: Option[(Json, Json)] = None,
+    presentationDiagnostics: Vector[Diagnostic] = Vector.empty,
+    readDiagnostics: Vector[Diagnostic] = Vector.empty
   )
   final case class ReferenceInput(label: String, span: Span, explicitSpace: Option[String], documentSpace: Option[String],
     visibleText: Option[String] = None)
@@ -129,7 +132,11 @@ object LexiDoxModel {
         Failed(Vector(diagnosticOffset + result.diagnostics.size))
       }
       result.copy(
-        references = result.references :+ Reference(input.label, input.span, scope, resolution),
+        references = result.references :+ Reference(input.label, input.span, scope, resolution,
+          resolution match {
+            case Resolved(candidate) if pages.exists(x => x.pageIri == candidate.pageIri && x.presentation.isDefined) => Some(input.visibleText.getOrElse(""))
+            case _ => None
+          }),
         diagnostics = result.diagnostics ++ diagnostic.toVector
       )
     }

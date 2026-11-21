@@ -1,0 +1,23 @@
+Backoff｜バックオフ
+==================
+
+# HEAD
+
+lexidox {
+  version = 1
+  profile = "simplemodeling-v1"
+  space = "software-architecture"
+  term_iri = "https://example.org/term/backoff"
+  concept_iri = "https://example.org/concept/backoff"
+  page_iri = "https://example.org/page/backoff"
+  presentation {
+    version = 1
+    original = { collection = "titles", language = "en", text = "Backoff" }
+    role = "ordinary-term"
+    role = "named-pattern"
+  }
+}
+
+# DEFINITION
+
+Increase the delay.

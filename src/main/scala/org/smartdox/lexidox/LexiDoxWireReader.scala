@@ -2,6 +2,7 @@ package org.smartdox.lexidox
 
 import io.circe.{Decoder, DecodingFailure, HCursor, Json}
 import LexiDoxModel._
+import LexiDoxPresentation.{Selector, Preference, Presentation}
 
 /* @since Nov. 20, 2026 */
 /** Strict structural reader for the v1 envelope, retaining optional extensions. */
@@ -72,6 +73,44 @@ private[lexidox] object LexiDoxWireReader {
       case _ => _failure(c, "Unknown property value kind")
     }
   }
+  private implicit val _selector: Decoder[Selector] = Decoder.instance { c =>
+    for {
+      collection <- c.get[String]("collection")
+      language <- c.get[String]("language")
+      text <- c.get[String]("text")
+      span <- c.get[Span]("span")
+      _ <- if (Set("titles", "aliases")(collection) && LexiDoxPresentation.validLanguage(language) && text.nonEmpty)
+        Right(()) else _failure(c, "Invalid presentation selector")
+    } yield Selector(collection, language, text, span)
+  }
+  private implicit val _preference: Decoder[Preference] = Decoder.instance { c =>
+    for {
+      language <- c.get[String]("document_language")
+      _ <- if (LexiDoxPresentation.validLanguage(language)) Right(()) else _failure(c, "Invalid document language")
+      label <- c.get[Selector]("label")
+      span <- c.get[Span]("span")
+    } yield Preference(language, label, span)
+  }
+  private implicit val _presentation: Decoder[Presentation] = Decoder.instance { c =>
+    for {
+      rawversion <- c.get[Json]("version")
+      version <- rawversion.asNumber.flatMap(_.toInt).fold[Decoder.Result[Int]](
+        _failure(c, "Presentation version must be an integer"))(Right(_))
+      _ <- if (version == 1) Right(()) else _failure(c, "LEX_PRESENTATION_VERSION: unsupported presentation version")
+      original <- c.get[Selector]("original")
+      role <- c.get[String]("role")
+      _ <- if (Set("ordinary-term", "named-pattern")(role)) Right(()) else _failure(c, "Invalid presentation role")
+      span <- c.get[Span]("span")
+      canonical <- _optional[Vector[Selector]](c, "canonical")
+      established <- _optional[Selector](c, "established_japanese")
+      preferences <- _optional[Vector[Preference]](c, "preferences")
+      _ <- if (canonical.toVector.flatten.map(_.language.toLowerCase(java.util.Locale.ROOT)).distinct.size == canonical.toVector.flatten.size &&
+        preferences.toVector.flatten.map(_.documentLanguage.toLowerCase(java.util.Locale.ROOT)).distinct.size == preferences.toVector.flatten.size &&
+        established.forall(_.language.split("-").head.equalsIgnoreCase("ja"))) Right(())
+        else _failure(c, "Invalid duplicate or established presentation language")
+    } yield Presentation(version, original, role, span, canonical.getOrElse(Vector.empty), established,
+      preferences.getOrElse(Vector.empty), canonical.isDefined, preferences.isDefined)
+  }
   private implicit val _page: Decoder[Page] = Decoder.instance { c =>
     for {
       profile <- c.get[String]("profile")
@@ -89,9 +128,18 @@ private[lexidox] object LexiDoxWireReader {
       form <- _optional[String](c, "knowledge_form")
       sections <- c.get[Vector[Section]]("sections")
       metadata <- c.get[Vector[Property]]("metadata")
-    } yield Page(profile, space, spaceiri, term, concept, page, source, titles, aliases, concepttype, form,
-      sections, metadata, _extensions(c, Set("profile", "space", "space_iri", "term_iri", "concept_iri", "page_iri",
-        "source_document_iri", "titles", "aliases", "concept_type", "knowledge_form", "sections", "metadata")))
+      opaque = c.downField("presentation").focus.flatMap(_.asObject).exists { obj =>
+        obj.nonEmpty && !Set("version", "original", "role", "span", "canonical", "established_japanese", "preferences").exists(obj.contains)
+      }
+      presentation <- if (opaque) Right(None) else _optional[Presentation](c, "presentation")
+      baseline = Page(profile, space, spaceiri, term, concept, page, source, titles, aliases, concepttype, form, sections, metadata)
+      selectors = presentation.toVector.flatMap(x => Vector(x.original) ++ x.canonical ++ x.establishedJapanese.toVector ++ x.preferences.map(_.label))
+      _ <- if (selectors.forall(x => LexiDoxPresentation.bind(baseline, x).isDefined)) Right(())
+        else _failure(c, "Presentation selector does not identify exactly one label")
+    } yield baseline.copy(extensions = _extensions(c, Set("profile", "space", "space_iri", "term_iri", "concept_iri", "page_iri",
+        "source_document_iri", "titles", "aliases", "concept_type", "knowledge_form", "sections", "metadata") ++
+        (if (opaque) Set.empty[String] else Set("presentation"))),
+      presentation = presentation)
   }
   private implicit val _candidate: Decoder[Candidate] = Decoder.instance { c =>
     for { space <- c.get[String]("space"); term <- c.get[String]("term_iri"); concept <- c.get[String]("concept_iri"); page <- c.get[String]("page_iri") }
@@ -121,8 +169,8 @@ private[lexidox] object LexiDoxWireReader {
     }
   }
   private implicit val _reference: Decoder[Reference] = Decoder.instance { c =>
-    for { label <- c.get[String]("label"); span <- c.get[Span]("span"); scope <- c.get[Scope]("scope"); resolution <- c.get[Resolution]("resolution") }
-      yield Reference(label, span, scope, resolution)
+    for { label <- c.get[String]("label"); span <- c.get[Span]("span"); scope <- c.get[Scope]("scope"); resolution <- c.get[Resolution]("resolution"); visible <- _optional[String](c, "visible_text") }
+      yield Reference(label, span, scope, resolution, visible)
   }
   private val _envelope: Decoder[Envelope] = Decoder.instance { c =>
     for {
@@ -132,18 +180,42 @@ private[lexidox] object LexiDoxWireReader {
       pages <- c.get[Vector[Page]]("pages")
       references <- c.get[Vector[Reference]]("references")
       diagnostics <- c.get[Vector[Diagnostic]]("diagnostics")
+      presentationdiagnostics <- _optional[Vector[Diagnostic]](c, "presentation_diagnostics")
       _ <- if (references.forall {
-        case Reference(_, _, _, Failed(indexes)) => indexes.forall(_ < diagnostics.size)
+        case Reference(_, _, _, Failed(indexes), _) => indexes.forall(_ < diagnostics.size)
         case _ => true
       }) Right(()) else _failure(c, "Diagnostic index outside envelope")
+      _ <- if (references.forall {
+        case Reference(_, _, _, Resolved(candidate), visible) =>
+          !pages.exists(x => x.pageIri == candidate.pageIri && x.presentation.isDefined) || visible.isDefined
+        case _ => true
+      }) Right(()) else _failure(c, "Resolved presentation reference requires visible_text")
     } yield Envelope(spaces, pages, references, diagnostics,
-      _extensions(c, Set("schema", "spaces", "pages", "references", "diagnostics")))
+      _extensions(c, Set("schema", "spaces", "pages", "references", "diagnostics", "presentation_diagnostics")),
+      presentationDiagnostics = presentationdiagnostics.getOrElse(Vector.empty))
   }
 
   def read(source: String): Either[String, Envelope] =
     io.circe.jawn.JawnParser(allowDuplicateKeys = false).parse(source).left.map(_.message).
-      flatMap(json => _envelope.decodeJson(json).left.map(_.message).map { envelope =>
-        val baseline = LexiDoxWire._canonical(envelope)
-        if (baseline == json) envelope else envelope.copy(wireSnapshot = Some(baseline -> json))
-      })
+      flatMap { json =>
+        val pages = json.hcursor.get[Vector[Json]]("pages").toOption.getOrElse(Vector.empty)
+        val unsupported = pages.flatMap { page =>
+          page.hcursor.downField("presentation").focus.toVector.flatMap { value =>
+            value.hcursor.downField("version").focus.flatMap(_.asNumber).flatMap(_.toInt).filter(_ != 1).map { version =>
+              Diagnostic("LEX_PRESENTATION_VERSION", "error", "Unsupported presentation version", None, Some(version.toString))
+            }
+          }
+        }
+        val sanitized = if (unsupported.isEmpty) json else json.mapObject { root =>
+          root.add("pages", Json.fromValues(pages.map { page =>
+            val version = page.hcursor.downField("presentation").downField("version").focus.flatMap(_.asNumber).flatMap(_.toInt)
+            if (version.exists(_ != 1)) page.mapObject(_.remove("presentation")) else page
+          }))
+        }
+        _envelope.decodeJson(sanitized).left.map(_.message).map { decoded =>
+          val envelope = decoded.copy(readDiagnostics = unsupported)
+          val baseline = LexiDoxWire._canonical(envelope)
+          if (baseline == json) envelope else envelope.copy(wireSnapshot = Some(baseline -> json))
+        }
+      }
 }
