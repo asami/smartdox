@@ -1,6 +1,6 @@
 # LexiDox producer baseline and Cozy handoff
 
-Status: contract for future implementation, 2026-11-20. This document and the
+Status: contract for future implementation, updated 2026-11-21. This document and the
 [version 1 specification](../spec/lexidox-knowledge-space.md) define the
 SmartDox producer boundary; they do not deliver a built producer or close Cozy
 Phase 92 or 93.
@@ -72,7 +72,7 @@ non-destructive.
    exact producer coordinate and revision and exercise the same portable source
    fixtures through both Cozy routes. Acceptance requires actual generated
    records, links and RDF, not manually constructed metadata or rendering alone.
-5. Agree and implement the compatible Phase 93 extension in the same schema and
+5. Implement the specified compatible Phase 93 extension in the same schema and
    parser lineage. Re-run baseline cases with presentation metadata and then
    demonstrate actual PDF and HTML outputs and reader switching. Phase 92
    baseline acceptance does not establish Phase 93 output acceptance.
@@ -92,7 +92,7 @@ existing files or passing tests.
 | `pattern` | `concept_type=process`, `knowledge_form=pattern`, required sections, SOURCE and REFERENCES, CONTEXT and SIMPLEMODELING, plus `Implementation Notes`. | Independent classification/form, distinct ordered standard sections and retained free content. Missing required section errors; absent CONSEQUENCES warns; duplicate/empty standard and unknown uppercase sections error at specified locations. |
 | `legacy` | Existing non-opt-in glossary, aliases, multilingual title, publication metadata, `RELATIONS`, `SimpleModeling`, explicit RDF term and legacy `<dfn>`; v1 migrated variant with explicit identities. | Existing DoxSite links/content and RDF behavior match baseline; migrated variant normalizes only the exact legacy heading while preserving spelling/content and aliases. Conflicting `term_type`/`concept_type` errors. |
 | `identity-and-wire` | Invalid/duplicate identities and Space registry; valid page with source span, all section kinds and an explicit old path-shaped Concept IRI. | Deterministic diagnostics; ordered `lexidox-knowledge/1` record retaining each page’s registered source profile; missing or unknown profile yields `LEX_PROFILE`; separate Space/Term/Concept/page/source resources, section provenance and equivalent RDF/JSON-LD triples; old Concept IRI unchanged. Unsupported major version is rejected. |
-| `presentation-extension` | Add original and translated labels and accepted preferences to the same semantic cases after Phase 93 mapping is fixed. | Baseline reader retains baseline meaning and ignores optional additions; producer round-trip retains extensions. All three agreed PDF/HTML selections and HTML reader switching preserve identities, page links, definitions, relations, RDF and intact prose/code. |
+| `presentation-extension` | Add original and translated labels and accepted preferences to the same semantic cases using the specified Phase 93 mapping. | Baseline reader retains baseline meaning and ignores optional additions; producer round-trip retains extensions. All three agreed PDF/HTML selections and HTML reader switching preserve identities, page links, definitions, relations, RDF and intact prose/code. |
 
 For each source-caused failure assert code, severity, span and relevant value;
 for ambiguity assert the complete candidate identities. Assert no resolved link
@@ -116,3 +116,36 @@ fixture outputs. Phase 93 requires the accepted extension mapping, the same
 semantic regression suite and real output evidence for three presentation
 selections and switching. Until those separate gates pass, report the baseline,
 producer implementation, Cozy consumption and presentation as distinct states.
+
+## Phase 93 contract and evidence boundary
+
+The [presentation extension](../spec/lexidox-knowledge-space.md#presentation-extension-version-1)
+selects existing v1 title and alias labels with semantic keys, adds optional
+versioned wire metadata, and preserves baseline identity, graph and reader
+behavior. Its fixture matrix covers separate established and canonical Japanese
+labels, source errors and downstream handoff. The accepted Phase 92 baseline is
+`f8a3847c8717ebe5fe479d79553e741c5e6604cc`; its contract ancestor is
+`7207fa191cd32bd383684ca4b278ff402ddbc096`.
+
+The Cozy presentation proposal `docs/spec/term-pattern-presentation.md` was an
+uncommitted working proposal when captured (SHA-256
+`38e0f9c4a4ef810eea6646143484a4929fe90276582ae58d62f8a5c75e4f0d00`).
+The working copy of Cozy's joint plan `docs/notes/lexidox-phase92-93-integration.md`
+had SHA-256 `dafdc1a58212f745ed826fb443d1fc8cf85500977aa319258fd3540566e653b4`;
+the earlier committed plan remains pinned above. The SimpleModeling.org working
+draft `docs/notes/lexidox-knowledge-space-context-schema.md` had SHA-256
+`3b60af088ce7035e644722b2c83611c1104fe44dedb8daf31abfcbb7a8385d77`;
+the adopted earlier proposal is pinned above. These snapshots are evidence of
+requirements and proposals, not claims of acceptance of their working changes.
+The producer, Cozy Core/Document and renderers, and public manuscript policy
+remain separate implementation and ownership boundaries described in the spec.
+
+The untracked SimpleModeling.org policy proposal
+`docs/notes/lexidox-term-presentation-policy.md` was captured with SHA-256
+`e33d878f724ef1e44a924f9f4169789bafad324d96bec33c0a1d7c781709d107`.
+It is a proposal, not normative policy. If its final editorial evidence
+requirements or optional-original fallback differ from this contract, the
+respective owners must reconcile and revise the contract before applying them.
+An upstream publication default supplied as the effective profile takes
+precedence over the no-profile named-pattern default. This extension requires
+an original binding and keeps baseline behavior when the extension is invalid.
