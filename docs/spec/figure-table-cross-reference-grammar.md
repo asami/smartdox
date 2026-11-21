@@ -69,7 +69,14 @@ This behavior also applies to existing captioned figures/tables without
 the new reference grammar. The native PDF `--locale en` path must therefore
 localize automatic caption names even for a caption-only document.
 
-HTML and native LaTeX PDF use the same selected-locale policy. LuaLaTeX and
+HTML numbers captions by default. A consumer such as Cozy can retain authored
+figure and table captions without generated prefixes by using
+`Dox2HtmlTransformer.Rule.default.copy(captionNumbering = Dox2HtmlTransformer.CaptionNumbering.AuthoredOnly)`.
+This setting affects caption display only. Counters, anchors and explicitly
+numbered references remain unchanged. It can be combined with the normal
+`termPresentation` and `termRegistry` rule options. It does not change PDF.
+
+By default, HTML and native LaTeX PDF use the same selected-locale policy. LuaLaTeX and
 UpLaTeX, standard and business formats, and local and Docker typesetting must
 agree. When the PDF selector is absent, document locale filtering remains absent
 and existing rendering behavior is retained. Invalid, unsupported, and

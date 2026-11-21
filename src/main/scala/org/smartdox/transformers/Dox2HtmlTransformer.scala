@@ -40,6 +40,12 @@ case class Dox2HtmlTransformer(
 }
 
 object Dox2HtmlTransformer {
+  sealed trait CaptionNumbering
+  object CaptionNumbering {
+    case object Numbered extends CaptionNumbering
+    case object AuthoredOnly extends CaptionNumbering
+  }
+
   case class Rule(
     isPretty: Boolean = true,
     isDocument: Boolean = true,
@@ -47,14 +53,16 @@ object Dox2HtmlTransformer {
     tacticses: Vector[Dox2DomHtmlTransformer.Rule.Tactics] = Vector.empty,
     isDefaultCss: Boolean = true,
     termRegistry: RdfTermDisplay.Registry = RdfTermDisplay.Registry.empty,
-    termPresentation: Option[TermPresentation.Options] = None
+    termPresentation: Option[TermPresentation.Options] = None,
+    captionNumbering: CaptionNumbering = CaptionNumbering.Numbered
   ) {
     def toDox2DomHtmlTransformerRule = Dox2DomHtmlTransformer.Rule(
       sectionBaseNumber,
       tacticses,
       isDefaultCss,
       termRegistry,
-      termPresentation
+      termPresentation,
+      captionNumbering
     )
   }
   object Rule {

@@ -17,6 +17,63 @@ import org.smartdox.parser.Dox2Parser
  */
 @RunWith(classOf[JUnitRunner])
 class Dox2DomHtmlTransformerSpec extends AnyWordSpec with Matchers with GivenWhenThen {
+  "HTML caption numbering" should {
+    "preserve authored figure and table contents and numbered links in both locales and modes" in {
+      Given("localized authored captions, targets, references and a presented term")
+      import org.smartdox.semanticweb.TermPresentation._
+      val occurrence = Occurrence("caption-policy", "term-id", "concept-id", None,
+        Label("用語", "ja"), Some(Label("Term", "en")), None, None, Role.Ordinary, Emphasis.Normal)
+      val options = Options(Profile.Original, false, Vector(occurrence))
+      val cases = List(
+        (Locale.JAPANESE, "図の説明", "表の説明", "図1", "表1"),
+        (Locale.ENGLISH, "Figure description", "Table description", "Figure 1", "Table 1")
+      )
+      When("the public HTML rule renders each document with default and authored-only captions")
+      cases.foreach { case (locale, figuretext, tabletext, figurenumber, tablenumber) =>
+        val figure = Figure(ReferenceImg("picture.png"), Figcaption(List(Text(figuretext), Bold(Text(" bold")))), Some("fig"))
+        val table = Table(TBody(List(TR(List(TD("cell content")))))).copy(
+          caption = Some(Caption(List(Text(tabletext), Bold(Text(" bold"))))), label = Some("tab"))
+        val document = Document(Head(), Body(List(
+          Paragraph(List(NumberedReference("#fig"), Text(" "), NumberedReference("#tab"), Text(" "), marker(occurrence))),
+          figure, table)))
+        val context = Context.create().withTargetI18NContext(locale)
+        val default = Dox2HtmlTransformer.Rule.default.copy(termPresentation = Some(options))
+        val authored = default.copy(captionNumbering = Dox2HtmlTransformer.CaptionNumbering.AuthoredOnly)
+        val rendered = List(default, authored).map { rule =>
+          val html = Dox2HtmlTransformer(context, rule).transform(document).toOption.get
+          val dom = new Dox2DomHtmlTransformer(context, rule.toDox2DomHtmlTransformerRule).documentOut(document)
+          (html, dom)
+        }
+        Then("captions differ only by their automatic prefixes and retain rich content")
+        rendered.zipWithIndex.foreach { case ((html, dom), index) =>
+          val figcaption = dom.getElementsByTagName("FIGCAPTION").item(0).asInstanceOf[org.w3c.dom.Element]
+          val tabcaption = dom.getElementsByTagName("CAPTION").item(0).asInstanceOf[org.w3c.dom.Element]
+          figcaption.getTextContent shouldBe ((if (index == 0) figurenumber + ": " else "") + figuretext + " bold")
+          tabcaption.getTextContent shouldBe ((if (index == 0) tablenumber + ": " else "") + tabletext + " bold")
+          figcaption.getElementsByTagName("b").getLength shouldBe 1
+          tabcaption.getElementsByTagName("b").getLength shouldBe 1
+          dom.getElementsByTagName("IMG").item(0).asInstanceOf[org.w3c.dom.Element].getAttribute("src") shouldBe "picture.png"
+          dom.getElementsByTagName("TD").item(0).getTextContent shouldBe "cell content"
+          val links = dom.getElementsByTagName("a")
+          val anchors = (0 until links.getLength).map(i => links.item(i).asInstanceOf[org.w3c.dom.Element])
+          List(figurenumber, tablenumber).foreach { number =>
+            val link = anchors.find(_.getTextContent == number).get
+            anchors.map(_.getAttribute("id")) should contain (link.getAttribute("href").stripPrefix("#"))
+          }
+          html should include (figuretext)
+          html should include (tabletext)
+          html should include ("picture.png")
+          html should include ("cell content")
+          html should include ("data-term-id=\"term-id\"")
+        }
+        val firstlinks = rendered.head._2.getElementsByTagName("a")
+        val secondlinks = rendered.last._2.getElementsByTagName("a")
+        (0 until firstlinks.getLength).map(i => firstlinks.item(i).asInstanceOf[org.w3c.dom.Element].getAttribute("href")) shouldBe
+          (0 until secondlinks.getLength).map(i => secondlinks.item(i).asInstanceOf[org.w3c.dom.Element].getAttribute("href"))
+      }
+    }
+  }
+
   "Term presentation" should {
     "restrict profile switching to rendered term elements while preserving code and roles" in {
       Given("a marker in code and ordinary and named sibling occurrences")

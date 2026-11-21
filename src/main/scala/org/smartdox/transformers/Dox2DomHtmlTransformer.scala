@@ -588,7 +588,11 @@ class Dox2DomHtmlTransformer(
   }
 
   private def _caption_content(p: Dox, contents: List[Inline]): Node = {
-    val prefix = _numbered_target(p).map(x => _display_number(x) + ": ").getOrElse("")
+    val prefix = rule.captionNumbering match {
+      case Dox2HtmlTransformer.CaptionNumbering.Numbered =>
+        _numbered_target(p).map(x => _display_number(x) + ": ").getOrElse("")
+      case Dox2HtmlTransformer.CaptionNumbering.AuthoredOnly => ""
+    }
     _factory.fragment(List(_factory.text(prefix), _inline(contents)))
   }
 
@@ -654,7 +658,8 @@ pre { background: lightgray; border: 1px }
     tacticses: Vector[Rule.Tactics] = Vector.empty,
     isDefaultCssIfRequired: Boolean = true,
     termRegistry: RdfTermDisplay.Registry = RdfTermDisplay.Registry.empty,
-    termPresentation: Option[TermPresentation.Options] = None
+    termPresentation: Option[TermPresentation.Options] = None,
+    captionNumbering: Dox2HtmlTransformer.CaptionNumbering = Dox2HtmlTransformer.CaptionNumbering.Numbered
   ) {
     def convert(ctx: Rule.Context, p: Dox): Option[Rule.ConversionResult] = tacticses.toStream.flatMap(_.convert(ctx, p)).headOption
   }
