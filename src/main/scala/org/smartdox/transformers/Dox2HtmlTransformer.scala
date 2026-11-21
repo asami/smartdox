@@ -11,7 +11,7 @@ import org.goldenport.xml.dom.DomUtils
 import org.smartdox._
 import Dox._
 import org.smartdox.generator.Context
-import org.smartdox.semanticweb.RdfTermDisplay
+import org.smartdox.semanticweb.{RdfTermDisplay, TermPresentation}
 import org.smartdox.transformer._
 
 /*
@@ -40,19 +40,29 @@ case class Dox2HtmlTransformer(
 }
 
 object Dox2HtmlTransformer {
+  sealed trait CaptionNumbering
+  object CaptionNumbering {
+    case object Numbered extends CaptionNumbering
+    case object AuthoredOnly extends CaptionNumbering
+  }
+
   case class Rule(
     isPretty: Boolean = true,
     isDocument: Boolean = true,
     sectionBaseNumber: Option[Int] = None,
     tacticses: Vector[Dox2DomHtmlTransformer.Rule.Tactics] = Vector.empty,
     isDefaultCss: Boolean = true,
-    termRegistry: RdfTermDisplay.Registry = RdfTermDisplay.Registry.empty
+    termRegistry: RdfTermDisplay.Registry = RdfTermDisplay.Registry.empty,
+    termPresentation: Option[TermPresentation.Options] = None,
+    captionNumbering: CaptionNumbering = CaptionNumbering.Numbered
   ) {
     def toDox2DomHtmlTransformerRule = Dox2DomHtmlTransformer.Rule(
       sectionBaseNumber,
       tacticses,
       isDefaultCss,
-      termRegistry
+      termRegistry,
+      termPresentation,
+      captionNumbering
     )
   }
   object Rule {

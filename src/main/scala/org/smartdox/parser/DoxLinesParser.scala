@@ -914,7 +914,7 @@ object DoxLinesParser {
 
     private def _text_transition_inline(config: Config, evt: LogicalLineEvent): Transition = {
       val (msgs, result, _) =
-        DoxInlineParser.apply(config.inlineConfig.withLocation(evt.line.location), evt.line.text)
+        DoxInlineParser.apply(config.inlineConfig.withLocation(evt.line.location)._with_lexidox_line(evt.line.text, evt.line.location), evt.line.text)
       result match {
         case EmptyParseResult() => (msgs, ParseResult.empty, this)
         case ParseSuccess(ast, ws) =>
@@ -1700,7 +1700,7 @@ object DoxLinesParser {
     p: String,
     location: Option[ParseLocation]
   ): (ParseMessageSequence, Option[Inline]) = {
-    val (msgs, result, _) = DoxInlineParser.apply(c.inlineConfig.withLocation(location), p)
+    val (msgs, result, _) = DoxInlineParser.apply(c.inlineConfig.withLocation(location)._with_lexidox_line(p, location), p)
     result match {
       case EmptyParseResult() => (msgs, None)
       case ParseSuccess(ast, ws) =>
@@ -1725,7 +1725,7 @@ object DoxLinesParser {
     p: String,
     location: Option[ParseLocation]
   ): List[Inline] = {
-    val (msgs, result, _) = DoxInlineParser.apply(c.inlineConfig.withLocation(location), p)
+    val (msgs, result, _) = DoxInlineParser.apply(c.inlineConfig.withLocation(location)._with_lexidox_line(p, location), p)
     result match {
       case EmptyParseResult() => Nil
       case ParseSuccess(ast, ws) => Dox.toInlineContents(ast)

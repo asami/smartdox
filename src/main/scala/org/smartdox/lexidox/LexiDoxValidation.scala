@@ -14,6 +14,24 @@ object LexiDoxValidation {
     else None
   }
 
+  /** Use authored identity declarations for cross-page collision diagnostics. */
+  def validateEntry(entry: LexiDoxProducer.Entry, previous: Vector[LexiDoxProducer.Entry]): Vector[Diagnostic] = {
+    val page = entry.page
+    val duplicatepage = previous.find(_.page.pageIri == page.pageIri).toVector.map { first =>
+      Diagnostic("LEX_DUPLICATE", "error", "Duplicate page IRI", entry.identitySpan("page_iri"),
+        Some(page.pageIri), first.identitySpan("page_iri").toVector)
+    }
+    val duplicateterm = previous.find(x => x.page.space == page.space && x.page.termIri == page.termIri).toVector.map { first =>
+      Diagnostic("LEX_DUPLICATE", "error", "Duplicate Space and Term", entry.identitySpan("term_iri"),
+        Some(page.termIri), first.identitySpan("term_iri").toVector)
+    }
+    val checked = validatePage(page, entry.titleSpan, Vector.empty).map { diagnostic =>
+      if (!entry.hasAuthoredTitle && diagnostic.span.contains(entry.titleSpan)) diagnostic.copy(span = None)
+      else diagnostic
+    }
+    checked ++ duplicatepage ++ duplicateterm
+  }
+
   def validatePage(page: Page, titleSpan: Span, previous: Vector[(Page, Span)]): Vector[Diagnostic] = {
     def _error_(code: String, message: String, value: String, span: Span = titleSpan, related: Vector[Span] = Vector.empty): Diagnostic =
       Diagnostic(code, "error", message, Some(span), Some(value), related)
@@ -25,7 +43,7 @@ object LexiDoxValidation {
       Vector(_error_("LEX_IDENTITY", "Source document identity must be distinct", page.sourceDocumentIri)) else Vector.empty
     val id = if (validSpaceId(page.space)) Vector.empty else Vector(_error_("LEX_SPACE", "Invalid Space identifier", page.space))
     val form = page.knowledgeForm.toVector.filterNot(_ == "pattern").map(x => _error_("LEX_FORM", "Unknown knowledge form", x))
-    val classification = page.conceptType.toVector.filterNot(x => x.nonEmpty && x == x.trim && x == x.toLowerCase(java.util.Locale.ROOT)).
+    val classification = page.conceptType.toVector.filterNot(x => x.matches("[a-z][a-z0-9_-]*")).
       map(x => _error_("LEX_METADATA_CONFLICT", "Invalid concept type", x))
     val duplicatepage = previous.find(_._1.pageIri == page.pageIri).toVector.map { case (_, span) =>
       _error_("LEX_DUPLICATE", "Duplicate page IRI", page.pageIri, related = Vector(span))

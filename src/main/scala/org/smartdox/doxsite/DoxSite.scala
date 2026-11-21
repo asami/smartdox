@@ -94,9 +94,17 @@ class DoxSite(
   val config: DoxSite.Config,
   private[doxsite] val space: Tree[Node],
   val metadata: MetaData,
-  private val _article_media_projection: Option[PublishMetadata.ArticleMediaProjection]
+  private val _article_media_projection: Option[PublishMetadata.ArticleMediaProjection],
+  private val _lexidox_inputs: Option[Vector[org.smartdox.lexidox.LexiDoxDocumentAdapter.Input]]
 ) {
   import DoxSite._
+
+  def this(
+    config: DoxSite.Config,
+    space: Tree[Node],
+    metadata: MetaData,
+    articleMediaProjection: Option[PublishMetadata.ArticleMediaProjection]
+  ) = this(config, space, metadata, articleMediaProjection, None)
 
   def this(
     config: DoxSite.Config,
@@ -117,7 +125,7 @@ class DoxSite(
     context: Context
   ): Realm = {
     val rule = RealmBuilder.Rule(config.outputTreeTransformerConfig)
-    val a = space.transform(new RealmBuilder(context, rule, None, _article_media_projection))
+    val a = _render_space(context).transform(new RealmBuilder(context, rule, None, _article_media_projection))
     Realm(_normalize_public_paths(a))
   }
 
@@ -140,7 +148,7 @@ class DoxSite(
     context: Context,
     rule: RealmBuilder.Rule
   ) = {
-    val a = space.transform(new RealmBuilder(context, rule, None, _article_media_projection))
+    val a = _render_space(context).transform(new RealmBuilder(context, rule, None, _article_media_projection))
     Realm(_normalize_public_paths(a))
   }
 
@@ -427,22 +435,74 @@ class DoxSite(
     realm
   }
 
-  private def _build_lexidox(realm: Realm): Unit = config.lexidox.foreach { settings =>
-    import org.smartdox.lexidox.{LexiDoxDocumentAdapter, LexiDoxGraph, LexiDoxProducer, LexiDoxWire}
-    val inputs = ArrayBuffer.empty[LexiDoxDocumentAdapter.Input]
-    space.traverse(new DoxSiteVisitor {
-      override protected def enter_Container(node: TreeNode[Node]): Unit = _collect(node)
-      override protected def enter_Content(node: TreeNode[Node], content: Node): Unit = _collect(node)
-      private def _collect(node: TreeNode[Node]): Unit =
-        DoxSiteEffectiveContent.effectiveContent(node).foreach { effective =>
-          if (effective.getDox.head.metadata.lexidoxSource.nonEmpty)
-            inputs += LexiDoxDocumentAdapter.Input(effective.sourcePath.v, effective.getDox)
-        }
-    })
-    if (inputs.exists(_.document.head.metadata.lexidoxSource.exists(_.source.contains("<lexiref"))))
-      throw new IllegalStateException("LexiDox lexical reference parsing is not yet available")
+  private lazy val _lexidox_data: Option[(org.smartdox.lexidox.LexiDoxModel.Envelope,
+    Vector[(String, Vector[org.smartdox.lexidox.LexiDoxModel.Reference])])] = config.lexidox.map { settings =>
+    import org.smartdox.lexidox.{LexiDoxDocumentAdapter, LexiDoxProducer, LexiDoxReferences}
+    val inputs = _lexidox_inputs.getOrElse(_collect_lexidox_inputs(space))
+    val groups = inputs.toVector.map { input =>
+      val references = LexiDoxReferences.collect(input.path, input.document).fold(
+        message => throw new IllegalStateException(message), identity)
+      val supported = input.document.head.metadata.properties.exists { properties =>
+        scala.util.Try(properties.getInt("lexidox.version")).toOption.contains(1)
+      }
+      (input.path, references, supported)
+    }
     val converted = LexiDoxDocumentAdapter.convert(settings, inputs.toVector)
-    val envelope = LexiDoxProducer.produce(settings, converted.entries, Vector.empty, converted.diagnostics)
+    val envelope = LexiDoxProducer.produce(settings, converted.entries, groups.filter(_._3).flatMap(_._2), converted.diagnostics).copy(presentationDiagnostics = converted.presentationDiagnostics)
+    var offset = 0
+    val resolved = groups.map { case (path, references, supported) =>
+      val values = if (supported) {
+        val selected = envelope.references.slice(offset, offset + references.size)
+        offset += references.size
+        selected
+      } else references.map { input =>
+        val scope = input.explicitSpace.orElse(input.documentSpace).fold[org.smartdox.lexidox.LexiDoxModel.Scope](
+          org.smartdox.lexidox.LexiDoxModel.AllSpaces)(org.smartdox.lexidox.LexiDoxModel.SpaceScope)
+        org.smartdox.lexidox.LexiDoxModel.Reference(input.label, input.span, scope,
+          org.smartdox.lexidox.LexiDoxModel.Failed(Vector.empty))
+      }
+      path -> values
+    }
+    envelope -> resolved
+  }
+
+  private def _render_space(context: Context): Tree[Node] = _lexidox_data match {
+    case None => space
+    case Some((_, groups)) =>
+      val sitecontext = DoxSiteTransformer.Context(
+        DoxSiteTransformer.Config(Some(config)), context,
+        TreeTransformer.Context.default[Node], context.doxContext)
+      space.transform(new DoxSiteTransformer {
+        override val context: DoxSiteTransformer.Context = sitecontext
+        override protected def make_page(node: TreeNode[Node], page: Page): TreeNode[Node] = {
+          groups.find(_._1 == node.pathnameRelative).fold(node) { case (_, references) =>
+            val resolutions = references.iterator
+            val transformer = new org.smartdox.transformer.DoxHomoTreeTransformer {
+              val treeTransformerContext = sitecontext.doxContext
+              override protected def make_Node(node: TreeNode[Dox], content: Dox): TreeTransformer.Directive[Dox] = content match {
+                case reference: Html5Inline if reference.name == "lexiref" =>
+                  val resolved = resolutions.next().resolution
+                  val children = reference.contents.collect { case inline: Inline => inline }
+                  if (children.size != reference.contents.size)
+                    throw new IllegalStateException("Lexical reference contains non-inline content")
+                  resolved match {
+                    case org.smartdox.lexidox.LexiDoxModel.Resolved(candidate) =>
+                      directive_node(Hyperlink(children, new URI(candidate.pageIri), location = reference.location))
+                    case _: org.smartdox.lexidox.LexiDoxModel.Failed => directive_nodes(children)
+                  }
+                case _ => directive_default
+              }
+            }
+            val updated = Dox.transform(page.dox, transformer)
+            if (resolutions.hasNext) throw new IllegalStateException("Unconsumed lexical reference resolutions")
+            TreeNode.create(node.name, page.withDox(updated))
+          }
+        }
+      })
+  }
+
+  private def _build_lexidox(realm: Realm): Unit = _lexidox_data.foreach { case (envelope, _) =>
+    import org.smartdox.lexidox.{LexiDoxGraph, LexiDoxWire}
     realm.setContent("metadata/lexidox/knowledge-v1.json", LexiDoxWire.render(envelope))
     realm.setContent("metadata/lexidox/knowledge-v1.ttl", LexiDoxGraph.turtle(envelope))
     realm.setContent("metadata/lexidox/knowledge-v1.jsonld", LexiDoxGraph.jsonLd(envelope))
@@ -1191,6 +1251,7 @@ object DoxSite {
     )
     val metadata0 = metadata0x.copy(dashboard = DoxSiteDashboard.create(metadata0x))
     val ctx1 = ctx.withMetaData(metadata0)
+    val lexidoxinputs = config.lexidox.map(_ => _collect_lexidox_inputs(b))
     val (c, links) = _enable_link(ctx1, b, a0x)
     val metadata1 = metadata0.copy(linkCollection = links)
     val metadata = _build_site_model(metadata1, config.siteMetadata, videopublications, publicationtriples)
@@ -1198,7 +1259,22 @@ object DoxSite {
     val z = d.transform(new DoxSitePostTransformer(ctx1))
     val flusher = new CacheFlusher(ctx1)
     z.traverse(flusher)
-    new DoxSite(config, z, metadata, articleMediaProjection)
+    new DoxSite(config, z, metadata, articleMediaProjection, lexidoxinputs)
+  }
+
+  private def _collect_lexidox_inputs(space: Tree[Node]): Vector[org.smartdox.lexidox.LexiDoxDocumentAdapter.Input] = {
+    import org.smartdox.lexidox.LexiDoxDocumentAdapter
+    val inputs = ArrayBuffer.empty[LexiDoxDocumentAdapter.Input]
+    space.traverse(new DoxSiteVisitor {
+      override protected def enter_Container(node: TreeNode[Node]): Unit = _collect(node)
+      override protected def enter_Content(node: TreeNode[Node], content: Node): Unit = _collect(node)
+      private def _collect(node: TreeNode[Node]): Unit =
+        DoxSiteEffectiveContent.effectiveContent(node).foreach { effective =>
+          if (effective.getDox.head.metadata.lexidoxSource.nonEmpty)
+            inputs += LexiDoxDocumentAdapter.Input(effective.sourcePath.v, effective.getDox)
+        }
+    })
+    inputs.toVector
   }
 
   private def _deploy_video_source_pages(base: Tree[Node], videopublications: Seq[PublishMetadata.VideoPublication]): Tree[Node] = {

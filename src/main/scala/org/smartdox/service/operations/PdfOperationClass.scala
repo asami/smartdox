@@ -6,6 +6,7 @@ import org.goldenport.context.Consequence
 import org.goldenport.cli._
 import org.goldenport.bag.ChunkBag
 import org.smartdox.Dox
+import org.smartdox.semanticweb.TermPresentation
 import org.smartdox.generator.{Context => GeneratorContext}
 import org.smartdox.generators.AntoraGenerator
 import org.smartdox.doxsite.DoxSite
@@ -37,6 +38,29 @@ case object PdfOperationClass extends OperationClassWithOperation {
   def execute(env: Environment, cmd: PdfCommand): PdfResult =
     _execute(env, cmd, None)
 
+  /** Typeset an already-localized document. The locale controls site links and labels. */
+  def execute(env: Environment, cmd: PdfCommand, dox: Dox, options: TermPresentation.Options): PdfResult =
+    execute(env, cmd, dox, options, None)
+
+  def execute(env: Environment, cmd: PdfCommand, dox: Dox, options: TermPresentation.Options, locale: Option[String]): PdfResult = {
+    require(cmd.renderer == PdfRenderer.Latex, "term presentation PDF requires LaTeX renderer")
+    val ctx = GeneratorContext.create(env)
+    val resolved = _resolve_site_links(ctx, cmd, dox, locale).take
+    val root = Option(cmd.in.getAbsoluteFile.getParentFile).getOrElse(new File("."))
+    val artifact = _with_typesetting_diagnostic(cmd) {
+      _typeset_latex(ctx, cmd, resolved, root, None, locale, Some(options))
+    }
+    PdfResult(artifact, cmd.output.getOrElse(PdfRendererInvocation.defaultOutputFile(cmd.in)))
+  }
+
+  private def _with_typesetting_diagnostic[A](cmd: PdfCommand)(body: => A): A =
+    try body catch {
+      case failure: PdfRendererExecution.PdfTypesettingProcessFailure =>
+        throw new StructuredRenderingDiagnosticException(
+          PdfRendererExecution.typesettingFailureDiagnostic(cmd, failure)
+        )
+    }
+
   private def _execute(
     env: Environment,
     cmd: PdfCommand,
@@ -44,18 +68,13 @@ case object PdfOperationClass extends OperationClassWithOperation {
     diagramrenderer: Option[Dox2LatexConverter.DiagramRenderer] = None
   ): PdfResult = {
     val target = cmd.output.getOrElse(PdfRendererInvocation.defaultOutputFile(cmd.in))
-    try {
+    _with_typesetting_diagnostic(cmd) {
       val artifact = cmd.renderer match {
         case PdfRenderer.ChromeHeadless => _execute_chrome(env, cmd, selector)
         case PdfRenderer.Asciidoc => _execute_asciidoc(env, cmd, selector)
         case PdfRenderer.Latex => _execute_latex(env, cmd, selector, diagramrenderer)
       }
       PdfResult(artifact, target)
-    } catch {
-      case failure: PdfRendererExecution.PdfTypesettingProcessFailure =>
-        throw new StructuredRenderingDiagnosticException(
-          PdfRendererExecution.typesettingFailureDiagnostic(cmd, failure)
-        )
     }
   }
 
@@ -148,6 +167,18 @@ case object PdfOperationClass extends OperationClassWithOperation {
       _select_locale_or_throw(input.dox, selector, cmd.in.getPath),
       selector
     ).take
+    _typeset_latex(ctx, cmd, dox, input.resourceroot, diagramrenderer, selector, None)
+  }
+
+  private def _typeset_latex(
+    ctx: GeneratorContext,
+    cmd: PdfCommand,
+    dox: Dox,
+    resourceroot: File,
+    diagramrenderer: Option[Dox2LatexConverter.DiagramRenderer],
+    selector: Option[String],
+    options: Option[TermPresentation.Options]
+  ): ChunkBag = {
     val workdir = PdfOperationInputWorkspace.createRendererDirectory(
       PdfRendererInvocation.latexFilename(cmd.in)
     )
@@ -157,9 +188,10 @@ case object PdfOperationClass extends OperationClassWithOperation {
         cmd,
         dox,
         workdir.toFile,
-        input.resourceroot,
+        resourceroot,
         diagramrenderer,
-        selector
+        selector,
+        options
       )
       val texbag = PdfOperationInputWorkspace.writeRendererInput(
         workdir,

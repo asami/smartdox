@@ -31,11 +31,135 @@ private[smartdox] object MarkdownDocumentParser {
 
   def parse(config: Dox2Parser.Config, source: String): Document = {
     val (body, metadata) = Dox2ParserFrontMatter.split(config, source)
+    val enabled = metadata.exists(_.properties.exists(_.hasPathOrNull("lexidox.version")))
     val extensions = java.util.Collections.singletonList(TablesExtension.create())
-    val parser = Parser.builder().extensions(extensions).build()
-    val document = MarkdownDocumentAst.convert(config, parser.parse(body))
-    val merged = metadata.fold(document)(Dox2ParserFrontMatter.merge(document, _))
-    Dox2Parser._retain_lexidox_source(merged, source)
+    val builder = Parser.builder().extensions(extensions)
+    val parser = if (enabled) builder.includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES).build() else builder.build()
+    val root = parser.parse(body)
+    val document = MarkdownDocumentAst.convert(config, root)
+    val frontlines = if (enabled) _front_matter_lines(source) else 0
+    val ordered = if (enabled && frontlines > 1)
+      org.smartdox.lexidox.LexiDoxOrderedProperties.parse(source.linesIterator.slice(1, frontlines - 1).mkString("\n"))
+    else None
+    val declarations = if (ordered.isDefined && frontlines > 1)
+      org.smartdox.lexidox.LexiDoxOrderedProperties.declarations(
+        source.linesIterator.slice(1, frontlines - 1).mkString("\n")).map { values =>
+          org.smartdox.lexidox.LexiDoxOrderedProperties.DeclarationSource(2, values)
+        }
+    else None
+    val augmented = metadata.map(_.copy(lexidoxProperties = ordered, lexidoxDeclarations = declarations))
+    val merged = augmented.fold(document)(Dox2ParserFrontMatter.merge(document, _))
+    val occurrences = if (enabled) _lexidox_occurrences(root, frontlines, config.file) else Vector.empty
+    val headings = if (enabled) _lexidox_headings(root, frontlines) else Vector.empty
+    val title = if (enabled && frontlines > 1) _lexidox_title(source, frontlines) else None
+    Dox2Parser._retain_lexidox_source(merged, source, occurrences, headings, title)
+  }
+
+  private def _front_matter_lines(source: String): Int = {
+    val lines = source.linesIterator.toVector
+    if (!lines.headOption.exists(_.trim == "---")) 0
+    else lines.zipWithIndex.drop(1).find(_._1.trim == "---").map(_._2 + 1).getOrElse(0)
+  }
+
+  private def _lexidox_title(source: String, frontlines: Int): Option[org.smartdox.lexidox.LexiDoxTitle] = {
+    import org.smartdox.lexidox.{LexiDoxModel, LexiDoxTitle}
+    import org.yaml.snakeyaml.nodes.{MappingNode, ScalarNode}
+    val text = source.linesIterator.slice(1, frontlines - 1).mkString("\n")
+    scala.util.Try(new org.yaml.snakeyaml.Yaml().compose(new java.io.StringReader(text))).toOption.flatMap {
+      case mapping: MappingNode => mapping.getValue.asScala.toVector.reverse.collectFirst {
+        case pair if pair.getKeyNode.isInstanceOf[ScalarNode] &&
+          pair.getKeyNode.asInstanceOf[ScalarNode].getValue == "title" && pair.getValueNode.isInstanceOf[ScalarNode] =>
+          val value = pair.getValueNode
+          val start = value.getStartMark
+          val end = value.getEndMark
+          LexiDoxTitle(LexiDoxModel.Position(start.getLine + 2, start.getColumn + 1),
+            LexiDoxModel.Position(end.getLine + 2, end.getColumn + 1))
+      }
+      case _ => None
+    }
+  }
+
+  private def _lexidox_headings(root: Node, frontlines: Int): Vector[org.smartdox.lexidox.LexiDoxHeading] = {
+    val result = Vector.newBuilder[org.smartdox.lexidox.LexiDoxHeading]
+    var level = Int.MaxValue
+    var node = root.getFirstChild
+    def _text_(current: Node): String = current match {
+      case text: MarkdownText => text.getLiteral
+      case code: MarkdownCode => code.getLiteral
+      case _ =>
+        val buffer = new StringBuilder
+        var child = current.getFirstChild
+        while (child != null) { buffer.append(_text_(child)); child = child.getNext }
+        buffer.toString
+    }
+    while (node != null) {
+      node match {
+        case heading: Heading if heading.getLevel <= level =>
+          level = heading.getLevel
+          heading.getSourceSpans.asScala.headOption.foreach { span =>
+            result += org.smartdox.lexidox.LexiDoxHeading(_text_(heading), span.getLineIndex + frontlines + 1)
+          }
+        case _ => ()
+      }
+      node = node.getNext
+    }
+    result.result()
+  }
+
+  private def _lexidox_occurrences(root: Node, frontlines: Int, uri: Option[URI]): Vector[org.smartdox.lexidox.LexiDoxOccurrence] = {
+    import org.smartdox.lexidox.LexiDoxOccurrence
+    val pending = scala.collection.mutable.ArrayBuffer.empty[(Option[String], Option[String], ParseLocation)]
+    val completed = Vector.newBuilder[LexiDoxOccurrence]
+    def _walk_(node: Node): Unit = {
+      node match {
+        case html: HtmlInline =>
+          val raw = html.getLiteral.trim
+          val spans = html.getSourceSpans.asScala.toVector
+          if (raw.matches("(?is)<lexiref(?:\\s.*)?>") && spans.nonEmpty) {
+            val element = Jsoup.parseBodyFragment(raw + "</lexiref>").selectFirst("lexiref")
+            val span = spans.head
+            val start = ParseLocation(uri, Some(span.getLineIndex + frontlines + 1), Some(span.getColumnIndex + 1))
+            val term = if (element.hasAttr("term")) Some(element.attr("term")) else None
+            val space = if (element.hasAttr("space")) Some(element.attr("space")) else None
+            pending += ((term, space, start))
+          } else if (raw.matches("(?is)</lexiref\\s*>") && spans.nonEmpty && pending.nonEmpty) {
+            val (term, space, start) = pending.remove(pending.size - 1)
+            val span = spans.last
+            val end = ParseLocation(uri, Some(span.getLineIndex + frontlines + 1), Some(span.getColumnIndex + span.getLength + 1))
+            completed += LexiDoxOccurrence(term, space, Some(start), Some(end))
+          }
+        case html: HtmlBlock =>
+          val spans = html.getSourceSpans.asScala.toVector
+          if (spans.nonEmpty) {
+            val parser = org.jsoup.parser.Parser.htmlParser().setTrackPosition(true)
+            val document = parser.parseInput(html.getLiteral, "")
+            val origin = spans.head
+            def _location_(position: org.jsoup.nodes.Range.Position): ParseLocation = {
+              val line = origin.getLineIndex + frontlines + position.lineNumber()
+              val column = position.columnNumber() + (if (position.lineNumber() == 1) origin.getColumnIndex else 0)
+              ParseLocation(uri, Some(line), Some(column))
+            }
+            document.select("lexiref").asScala.foreach { element =>
+              val opening = element.sourceRange()
+              val closing = element.endSourceRange()
+              if (opening.isTracked && closing.isTracked) {
+                val term = if (element.hasAttr("term")) Some(element.attr("term")) else None
+                val space = if (element.hasAttr("space")) Some(element.attr("space")) else None
+                completed += LexiDoxOccurrence(term, space,
+                  Some(_location_(opening.start())), Some(_location_(closing.end())))
+              }
+            }
+          }
+        case _ => ()
+      }
+      var child = node.getFirstChild
+      while (child != null) {
+        _walk_(child)
+        child = child.getNext
+      }
+    }
+    _walk_(root)
+    completed.result()
   }
 
   private val _extensions = java.util.Collections.singletonList(TablesExtension.create())

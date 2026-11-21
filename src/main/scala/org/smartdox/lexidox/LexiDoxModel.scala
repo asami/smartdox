@@ -38,7 +38,8 @@ object LexiDoxModel {
     knowledgeForm: Option[String],
     sections: Vector[Section],
     metadata: Vector[Property],
-    extensions: Vector[(String, Json)] = Vector.empty
+    extensions: Vector[(String, Json)] = Vector.empty,
+    presentation: Option[LexiDoxPresentation.Presentation] = None
   )
   final case class Candidate(space: String, termIri: String, conceptIri: String, pageIri: String)
   final case class Diagnostic(
@@ -56,15 +57,19 @@ object LexiDoxModel {
   sealed trait Resolution
   final case class Resolved(candidate: Candidate) extends Resolution
   final case class Failed(diagnosticIndexes: Vector[Int]) extends Resolution
-  final case class Reference(label: String, span: Span, scope: Scope, resolution: Resolution)
+  final case class Reference(label: String, span: Span, scope: Scope, resolution: Resolution, visibleText: Option[String] = None)
   final case class Envelope(
     spaces: Vector[Space],
     pages: Vector[Page],
     references: Vector[Reference],
     diagnostics: Vector[Diagnostic],
-    extensions: Vector[(String, Json)] = Vector.empty
+    extensions: Vector[(String, Json)] = Vector.empty,
+    wireSnapshot: Option[(Json, Json)] = None,
+    presentationDiagnostics: Vector[Diagnostic] = Vector.empty,
+    readDiagnostics: Vector[Diagnostic] = Vector.empty
   )
-  final case class ReferenceInput(label: String, span: Span, explicitSpace: Option[String], documentSpace: Option[String])
+  final case class ReferenceInput(label: String, span: Span, explicitSpace: Option[String], documentSpace: Option[String],
+    visibleText: Option[String] = None)
   final case class ReferenceResult(references: Vector[Reference], diagnostics: Vector[Diagnostic])
 
   val SECTION_NAMESPACE = "https://www.simplemodeling.org/lexidox/section/1/"
@@ -113,7 +118,10 @@ object LexiDoxModel {
         }
         inscope && (page.titles ++ page.aliases).exists(x => normalizedLabel(x.text) == normalizedLabel(input.label))
       }.map(x => Candidate(x.space, x.termIri, x.conceptIri, x.pageIri)).distinct.sortBy(x => (x.space, x.pageIri))
-      val diagnostic = if (unknown) {
+      val diagnostic = if (input.label.trim.isEmpty || input.visibleText.exists(_.trim.isEmpty)) {
+        Some(Diagnostic("LEX_REFERENCE_UNDEFINED", "error", "Lexical reference requires a nonempty term and visible text",
+          Some(input.span), Some(if (input.label.trim.isEmpty) input.label else input.visibleText.getOrElse(""))))
+      } else if (unknown) {
         Some(Diagnostic("LEX_SPACE", "error", "Unknown reference Space", Some(input.span), input.explicitSpace.orElse(input.documentSpace)))
       } else if (candidates.isEmpty) {
         Some(Diagnostic("LEX_REFERENCE_UNDEFINED", "error", "Undefined lexical reference", Some(input.span), Some(input.label)))
@@ -124,7 +132,11 @@ object LexiDoxModel {
         Failed(Vector(diagnosticOffset + result.diagnostics.size))
       }
       result.copy(
-        references = result.references :+ Reference(input.label, input.span, scope, resolution),
+        references = result.references :+ Reference(input.label, input.span, scope, resolution,
+          resolution match {
+            case Resolved(candidate) if pages.exists(x => x.pageIri == candidate.pageIri && x.presentation.isDefined) => Some(input.visibleText.getOrElse(""))
+            case _ => None
+          }),
         diagnostics = result.diagnostics ++ diagnostic.toVector
       )
     }

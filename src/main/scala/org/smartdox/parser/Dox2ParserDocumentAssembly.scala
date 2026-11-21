@@ -18,7 +18,7 @@ import Dox2Parser._
  * @version Sep.  8, 2026
  * @author  ASAMI, Tomoharu
  */
-private[parser] final class Dox2ParserDocumentAssembly(context: ParseContext) {
+private[parser] final class Dox2ParserDocumentAssembly(context: ParseContext, source: Option[String] = None) {
   private implicit val _date_time_context: DateTimeContext = context.dateTimeContext
 
   def apply(blocks: LogicalBlocks): ParseResult[Document] = {
@@ -186,7 +186,27 @@ private[parser] final class Dox2ParserDocumentAssembly(context: ParseContext) {
         scala.Console.err.println(message)
         (DocumentMetaData.empty, Some(message))
       },
-      hocon => (DocumentMetaData.create(hocon), None)
+      hocon => {
+        val meta = DocumentMetaData.create(hocon)
+        val ordered = if (hocon.hasPathOrNull("lexidox.version"))
+          org.smartdox.lexidox.LexiDoxOrderedProperties.parse(propertiestext)
+        else None
+        val firstline = for {
+          text <- source
+          heading <- p.location.flatMap(_.line)
+          paragraph <- p.blocks.blocks.headOption.collect { case value: LogicalParagraph => value }
+          physical = paragraph.lines.lines.flatMap(_.physicalLines)
+          if physical.nonEmpty
+          lines = text.split("\r\n|\n|\r", -1).toVector
+          index = lines.indexOfSlice(physical, heading)
+          if index >= 0
+        } yield index + 1
+        val declarations = if (ordered.isDefined) for {
+          line <- firstline
+          values <- org.smartdox.lexidox.LexiDoxOrderedProperties.declarations(propertiestext)
+        } yield org.smartdox.lexidox.LexiDoxOrderedProperties.DeclarationSource(line, values) else None
+        (meta.copy(lexidoxProperties = ordered, lexidoxDeclarations = declarations), None)
+      }
     )
     val section = _head_explanation_section(p)
     val a = for {

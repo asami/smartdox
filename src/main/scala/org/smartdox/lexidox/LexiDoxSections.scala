@@ -6,17 +6,21 @@ import LexiDoxModel._
 /* @since Nov. 20, 2026 */
 /** Builds ordered source fragments from parser-classified section boundaries. */
 object LexiDoxSections {
-  def extract(document: Document, source: String, sourcePath: String, headingLines: Vector[Int]): Either[String, Vector[Section]] = {
+  def extract(document: Document, source: String, sourcePath: String, headingLines: Vector[Int],
+    headings: Vector[LexiDoxHeading] = Vector.empty): Either[String, Vector[Section]] = {
     val starts = _line_starts(source)
     val sections = document.body.contents.collect { case section: DoxSection => section }.toVector
-    val missing = sections.exists(_.location.flatMap(_.line).isEmpty)
-    if (missing) Left("A body section has no parser source line")
+    val anchored = headings.size == sections.size && sections.zip(headings).forall { case (section, heading) =>
+      section.titleName == heading.name
+    }
+    val lines = if (anchored && headings.nonEmpty) headings.map(_.line)
+      else sections.flatMap(_.location.flatMap(_.line))
+    if (lines.size != sections.size) Left("A body section has no matching parser source line")
     else {
-      val boundaries = (headingLines ++ sections.flatMap(_.location.flatMap(_.line))).distinct.sorted
+      val boundaries = (headingLines ++ lines).distinct.sorted
       val invalid = boundaries.exists(x => x < 1 || x > starts.size)
       if (invalid) Left("A parser section boundary is outside the source")
-      else Right(sections.map { section =>
-        val line = section.location.flatMap(_.line).get
+      else Right(sections.zip(lines).map { case (section, line) =>
         val endline = boundaries.find(_ > line).getOrElse(starts.size + 1)
         val begin = if (line < starts.size) starts(line) else source.length
         val end = if (endline <= starts.size) starts(endline - 1) else source.length

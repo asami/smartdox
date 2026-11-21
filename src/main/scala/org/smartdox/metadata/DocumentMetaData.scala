@@ -75,7 +75,9 @@ case class DocumentMetaData(
   directive: DocumentMetaData.Directive = DocumentMetaData.Directive.empty,
   relations: DocumentMetaData.Relations = DocumentMetaData.Relations.empty,
   properties: Option[Hocon] = None,
-  lexidoxSource: Option[org.smartdox.lexidox.LexiDoxSource] = None
+  lexidoxSource: Option[org.smartdox.lexidox.LexiDoxSource] = None,
+  lexidoxProperties: Option[Vector[org.smartdox.lexidox.LexiDoxModel.Property]] = None,
+  lexidoxDeclarations: Option[org.smartdox.lexidox.LexiDoxOrderedProperties.DeclarationSource] = None
 ) extends Explanation.Holder {
   import DocumentMetaData._
 
@@ -237,7 +239,9 @@ case class DocumentMetaData(
       directive + rhs.directive,
       relations + rhs.relations,
       lastOption(properties, rhs.properties),
-      lastOption(lexidoxSource, rhs.lexidoxSource)
+      lastOption(lexidoxSource, rhs.lexidoxSource),
+      lastOption(lexidoxProperties, rhs.lexidoxProperties),
+      lastOption(lexidoxDeclarations, rhs.lexidoxDeclarations)
     )
 
   def distillLocale(p: Option[Locale]): DocumentMetaData =
