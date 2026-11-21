@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 import org.smartdox.Dox
+import org.smartdox.semanticweb.TermPresentation
 import org.smartdox.converters.Dox2LatexConverter
 import org.smartdox.diagnostics.{StructuredRenderingDiagnostic, StructuredRenderingDiagnosticException}
 import org.smartdox.generator.{Context => GeneratorContext}
@@ -21,14 +22,16 @@ private[operations] object PdfRendererExecution {
     diagramDir: File,
     resourceRoot: File,
     diagramRenderer: Option[Dox2LatexConverter.DiagramRenderer],
-    locale: Option[String]
+    locale: Option[String],
+    termPresentation: Option[TermPresentation.Options] = None
   ): String = {
     val converter = new PdfDox2LatexConverter(
       command,
       context,
       diagramDir,
       resourceRoot,
-      diagramRenderer
+      diagramRenderer,
+      termPresentation
     )
     converter.setOutputLocale(locale)
     val latex = converter.convert(dox).take
@@ -181,7 +184,8 @@ private[operations] object PdfRendererExecution {
     context: GeneratorContext,
     diagramDir: File,
     resourceRoot: File,
-    diagramRenderer: Option[Dox2LatexConverter.DiagramRenderer]
+    diagramRenderer: Option[Dox2LatexConverter.DiagramRenderer],
+    termPresentation: Option[TermPresentation.Options]
   ) extends Dox2LatexConverter(
     command.latexEngine,
     command.latexFormat,
@@ -192,7 +196,8 @@ private[operations] object PdfRendererExecution {
     Some(diagramDir),
     isDiagramGeneration = true,
     diagramRenderer = diagramRenderer,
-    resourceBaseDir = Some(resourceRoot)
+    resourceBaseDir = Some(resourceRoot),
+    termPresentation = termPresentation
   ) {
     private var _diagram_generation_failure: Option[PdfDiagramGenerationFailure] = None
 

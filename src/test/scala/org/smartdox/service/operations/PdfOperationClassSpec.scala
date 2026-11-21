@@ -140,6 +140,49 @@ class PdfOperationClassSpec extends AnyWordSpec with Matchers with GivenWhenThen
   }
 
   "PDF local LaTeX rendering" should {
+    "accept an AST with a fixed term presentation profile" in {
+      Given("a document with a resolved term and a local typesetter")
+      import org.smartdox.semanticweb.TermPresentation._
+      val root = Files.createTempDirectory("smartdox-pdf-term")
+      val input = root.resolve("article.md")
+      val latexmk = root.resolve("latexmk")
+      Files.write(input, "input".getBytes("UTF-8"))
+      Files.write(
+        latexmk,
+        """|#!/bin/sh
+           |set -eu
+           |outdir=
+           |tex=
+           |for arg in "$@"; do
+           |  case "$arg" in
+           |    -outdir=*) outdir="${arg#-outdir=}" ;;
+           |    *.tex) tex="$arg" ;;
+           |  esac
+           |done
+           |test -n "$outdir"
+           |test -n "$tex"
+           |test -f "$tex"
+           |test "$(pwd -P)" = "$(cd "$(dirname "$tex")" && pwd -P)"
+           |grep -F 'Retry' "$tex" >/dev/null
+           |! grep -F '再試行' "$tex" >/dev/null
+           |basename="${tex##*/}"
+           |printf '%%PDF-1.4\\n' > "$outdir/${basename%.tex}.pdf"
+           |""".stripMargin.getBytes("UTF-8")
+      )
+      latexmk.toFile.setExecutable(true) shouldBe true
+      val command = PdfOperationClass.PdfCommand.create(_pdf_request(input, latexmk, None))
+      val occurrence = Occurrence("one", "term", "concept", None, Label("再試行", "ja"),
+        Some(Label("Retry", "en")), None, None, Role.Ordinary, Emphasis.Normal)
+      val doc = Document(Head(), Body(List(Paragraph(List(marker(occurrence))))))
+      try {
+        When("the AST overload typesets the selected profile")
+        val result = PdfOperationClass.execute(Environment.createJaJp(), command, doc,
+          Options(Profile.Original, false, Vector(occurrence)))
+        Then("it produces the normal PDF artifact")
+        Files.size(result.artifact.toFile.toPath) should be > 0L
+      } finally IoUtils.removeDirectory(root.toFile)
+    }
+
     "render a Markdown image after launching latexmk in the generated TeX directory" in {
       Given("a temporary Markdown input with one valid root-contained image and a fake local latexmk")
       val root = Files.createTempDirectory("smartdox-pdf-local-latex-image")
@@ -312,6 +355,37 @@ class PdfOperationClassSpec extends AnyWordSpec with Matchers with GivenWhenThen
       }
     }
 
+    "project localized site links through the typed PDF entry point" in {
+      Given("a localized site document and a typesetter that checks the projected URL")
+      val root = Files.createTempDirectory("smartdox-pdf-typed-site")
+      try {
+        val input = _write_site_publication_fixture(root)
+        val latexmk = root.resolve("latexmk")
+        Files.write(latexmk, """|#!/bin/sh
+          |set -eu
+          |for arg in "$@"; do
+          |  case "$arg" in -outdir=*) outdir="${arg#-outdir=}" ;; *.tex) tex="$arg" ;; esac
+          |done
+          |grep -F 'https://www.simplemodeling.org/ja/development-process/literate-modeling.html' "$tex" >/dev/null
+          |basename="${tex##*/}"
+          |printf '%%PDF-1.4\n' > "$outdir/${basename%.tex}.pdf"
+          |""".stripMargin.getBytes("UTF-8"))
+        latexmk.toFile.setExecutable(true) shouldBe true
+        val request = Request.create(PdfOperationClass.specification, Array(
+          "--renderer", "latex", "--dependency-mode", "local", "--latexmk", latexmk.toString,
+          "--site-root", root.toString, "--site-config", root.resolve("site.conf").toString, input.toString))
+        val command = PdfOperationClass.PdfCommand.create(request)
+        val parsed = PdfOperationClass._parse_pdf_input(input.toFile)
+        val localized = PdfOperationClass._select_locale(parsed.dox, Some("ja")).take
+        val options = org.smartdox.semanticweb.TermPresentation.Options(
+          org.smartdox.semanticweb.TermPresentation.Profile.Original, false, Vector.empty)
+        When("the already-localized AST is typeset with its locale")
+        val result = PdfOperationClass.execute(Environment.createJaJp(), command, localized, options, Some("ja"))
+        Then("the projected link reaches the typesetter")
+        Files.size(result.artifact.toFile.toPath) should be > 0L
+      } finally IoUtils.removeDirectory(root.toFile)
+    }
+
     "fail closed before a configured renderer starts when a Site link lacks context" in {
       val root = Files.createTempDirectory("smartdox-pdf-site-context-missing")
       val input = root.resolve("article.dox")
@@ -340,6 +414,13 @@ class PdfOperationClassSpec extends AnyWordSpec with Matchers with GivenWhenThen
 
         Then("the stable missing-context diagnostic is returned before renderer invocation")
         failure.getMessage should include ("pdf.site-context.missing")
+        val parsed = PdfOperationClass._parse_pdf_input(input.toFile)
+        val options = org.smartdox.semanticweb.TermPresentation.Options(
+          org.smartdox.semanticweb.TermPresentation.Profile.Original, false, Vector.empty)
+        val typedfailure = intercept[RuntimeException] {
+          PdfOperationClass.execute(Environment.createJaJp(), command, parsed.dox, options, Some("en"))
+        }
+        typedfailure.getMessage should include ("pdf.site-context.missing")
         Files.exists(marker) shouldBe false
       } finally {
         IoUtils.removeDirectory(root.toFile)
@@ -472,6 +553,13 @@ class PdfOperationClassSpec extends AnyWordSpec with Matchers with GivenWhenThen
 
         Then("the failure has the terminal retryable typesetting process-start identity")
         failure.diagnostic.code shouldBe "pdf.typesetting.process-start-failed"
+        val parsed = PdfOperationClass._parse_pdf_input(input.toFile)
+        val options = org.smartdox.semanticweb.TermPresentation.Options(
+          org.smartdox.semanticweb.TermPresentation.Profile.Original, false, Vector.empty)
+        val typedfailure = intercept[StructuredRenderingDiagnosticException] {
+          PdfOperationClass.execute(Environment.createJaJp(), command, parsed.dox, options)
+        }
+        typedfailure.diagnostic.code shouldBe "pdf.typesetting.process-start-failed"
         failure.diagnostic.stage shouldBe RenderingDiagnosticStage.Typesetting
         failure.diagnostic.sourceIdentity shouldBe Some(input.toFile.getPath)
         failure.diagnostic.tokenContext shouldBe Some("latex")

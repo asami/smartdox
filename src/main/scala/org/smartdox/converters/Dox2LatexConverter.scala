@@ -8,6 +8,7 @@ import scala.util.control.NonFatal
 import org.goldenport.context.Consequence
 import org.goldenport.tree.TreeNode
 import org.smartdox._
+import org.smartdox.semanticweb.TermPresentation
 import org.smartdox.converter.Dox2TextDocConverter
 import org.smartdox.generator.{Context => GeneratorContext}
 import org.smartdox.generators.KrokiCache
@@ -33,7 +34,8 @@ class Dox2LatexConverter(
   diagramDir: Option[File] = None,
   isDiagramGeneration: Boolean = false,
   diagramRenderer: Option[Dox2LatexConverter.DiagramRenderer] = None,
-  resourceBaseDir: Option[File] = None
+  resourceBaseDir: Option[File] = None,
+  termPresentation: Option[TermPresentation.Options] = None
 ) extends Dox2TextDocConverter {
   import Dox2LatexConverter._
 
@@ -57,9 +59,25 @@ class Dox2LatexConverter(
     diagramDir,
     isDiagramGeneration,
     diagramRenderer,
+    None,
     None
   )
 
+  def this(
+    engine: Dox2LatexConverter.Engine,
+    format: Dox2LatexConverter.Format,
+    documentDate: Option[String],
+    affiliation: Option[String],
+    author: Option[String],
+    generatorContext: Option[GeneratorContext],
+    diagramDir: Option[File],
+    isDiagramGeneration: Boolean,
+    diagramRenderer: Option[Dox2LatexConverter.DiagramRenderer],
+    resourceBaseDir: Option[File]
+  ) = this(engine, format, documentDate, affiliation, author, generatorContext, diagramDir,
+    isDiagramGeneration, diagramRenderer, resourceBaseDir, None)
+
+  private var _term_in_code = false
   private var _numbered_index = NumberedReferenceIndex(Vector.empty, Vector.empty)
   private var _output_locale: Option[String] = None
 
@@ -74,6 +92,7 @@ class Dox2LatexConverter(
     }
 
   override def convert(dox: Dox): Consequence[String] = {
+    termPresentation.foreach(options => TermPresentation.validate(dox, options))
     _numbered_index = dox match {
       case document: Document => NumberedReferenceIndex.build(document) match {
         case Right(index) => index
@@ -346,7 +365,54 @@ class Dox2LatexConverter(
     prefix + "\\ref{" + _reference_label(target.label.get) + "}"
   }
 
+  override protected def enter_Code(p: Code): Unit = {
+    _term_in_code = true
+    super.enter_Code(p)
+  }
+
+  override protected def leave_Code(p: Code): Unit = {
+    super.leave_Code(p)
+    _term_in_code = false
+  }
+
+  override protected def enter_Html5Inline(p: Html5Inline): Unit =
+    if (!_term_in_code && termPresentation.isDefined && p.attribute(TermPresentation.markerAttribute).isDefined) {
+      sb_print(_present_term(p))
+      done_traverse(current_node)
+    } else if (termPresentation.isEmpty || p.attribute(TermPresentation.markerAttribute).isEmpty)
+      super.enter_Html5Inline(p)
+
+  override protected def leave_Html5Inline(p: Html5Inline): Unit =
+    if (termPresentation.isEmpty || p.attribute(TermPresentation.markerAttribute).isEmpty)
+      super.leave_Html5Inline(p)
+
+  private def _present_term(p: Html5Inline): String = {
+    val options = termPresentation.get
+    val id = p.attribute(TermPresentation.markerAttribute).get
+    val occurrence = options.occurrence(id).getOrElse(throw new IllegalArgumentException("unknown term marker: " + id))
+    val style = options.style(occurrence.role)
+    val label = occurrence.label(options.profile)
+    val japanese = new java.util.Locale.Builder().setLanguageTag(label.language).build().getLanguage == "ja"
+    val font = style.font match {
+      case TermPresentation.Font.Inherit => ""
+      case TermPresentation.Font.Serif => if (japanese) "\\rmfamily\\mcfamily " else "\\rmfamily "
+      case TermPresentation.Font.SansSerif => if (japanese) "\\sffamily\\gtfamily " else "\\sffamily "
+      case TermPresentation.Font.Monospace => if (japanese) "\\ttfamily\\gtfamily " else "\\ttfamily "
+    }
+    val emphasis = occurrence.emphasis match {
+      case TermPresentation.Emphasis.Normal => ""
+      case TermPresentation.Emphasis.Bold => "\\bfseries "
+      case TermPresentation.Emphasis.Italic => "\\itshape "
+      case TermPresentation.Emphasis.BoldItalic => "\\bfseries\\itshape "
+    }
+    val color = style.color.map(x => "\\color[RGB]{" + x.latex + "}").getOrElse("")
+    val text = "\\smartdoxterm{" + label.language + "}{" + font + emphasis + color + _escape_latex(label.text) + "}"
+    occurrence.uri.map(x => "\\href{" + _escape_latex_url(x.toASCIIString) + "}{" + text + "}").getOrElse(text)
+  }
+
   private def _inline(nodes: Seq[Dox]): String = nodes.filterNot(_excluded).map {
+    case m: Code if termPresentation.isDefined => _escape_latex(m.toText)
+    case m: Html5Inline if !_term_in_code && termPresentation.isDefined && m.attribute(TermPresentation.markerAttribute).isDefined => _present_term(m)
     case m: NumberedReference => _numbered_reference(m)
     case m: Text => _escape_latex(m.contents)
     case m => if (m.elements.nonEmpty) _inline(m.elements) else _escape_latex(m.toText)
@@ -555,6 +621,10 @@ class Dox2LatexConverter(
     }
     sb_println("\\usepackage{longtable}")
     sb_println("\\usepackage{graphicx}")
+    if (termPresentation.isDefined) {
+      sb_println(s"\\usepackage$packagedriver{xcolor}")
+      sb_println("\\newcommand{\\smartdoxterm}[2]{{#2}}")
+    }
     sb_println(s"\\usepackage$packagedriver{hyperref}")
     if (_numbered_index.targets.exists(_.kind == NumberedTargetKind.Appendix)) {
       sb_println("\\makeatletter")

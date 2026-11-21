@@ -21,7 +21,7 @@ import java.util.Locale
 import org.smartdox._
 import Dox._
 import org.smartdox.generator.Context
-import org.smartdox.semanticweb.RdfTermDisplay
+import org.smartdox.semanticweb.{RdfTermDisplay, TermPresentation}
 import org.smartdox.transformer._
 import org.smartdox.metadata.web.JsonLd
 import org.smartdox.references.{NumberedReferenceIndex, NumberedTarget, NumberedTargetKind}
@@ -59,6 +59,7 @@ class Dox2DomHtmlTransformer(
   private var _anchor_nodes = Vector.empty[Dox]
   private var _anchor_prefix = "dox-ref-"
   private var _excluded_content = false
+  private var _term_code = false
 
   def doxOut(p: Dox) = p match {
     case m: Document => documentOut(m)
@@ -76,6 +77,7 @@ class Dox2DomHtmlTransformer(
       case Right(index) => index
       case Left(diagnostics) => throw new StructuredRenderingDiagnosticException(diagnostics.head)
     }
+    rule.termPresentation.foreach(options => TermPresentation.validate(selected, options))
     _prepare_anchors(selected)
     _rdf_term_projection = RdfTermDisplay.project(selected, context.targetI18NContext.locale, rule.termRegistry)
     val doc = _factory.document
@@ -157,12 +159,12 @@ class Dox2DomHtmlTransformer(
     }
     val attrs = p.attributeMap
     val children = _children(p)
-    val xs = t.toVector ++ _contents_navigation(p).toVector ++ children
+    val xs = _term_controls.toVector ++ t.toVector ++ _contents_navigation(p).toVector ++ children
     val article = create_element("article", xs)
     t.foreach { _ =>
       _count_down
     }
-    create_element("body", attrs, List(article))
+    create_element("body", attrs, List(article) ++ _term_script.toList)
   }
 
   def sectionOut(p: Section): Out = _section(p)
@@ -239,8 +241,10 @@ class Dox2DomHtmlTransformer(
 
   private def _dox(p: Dox): Node = {
     val previous = _excluded_content
+    val previouscode = _term_code
     _excluded_content = previous || _is_excluded(p)
-    try _convert_dox(p) finally _excluded_content = previous
+    _term_code = previouscode || p.isInstanceOf[Code] || p.isInstanceOf[Program]
+    try _convert_dox(p) finally { _excluded_content = previous; _term_code = previouscode }
   }
 
   private def _is_excluded(p: Dox): Boolean =
@@ -314,11 +318,69 @@ class Dox2DomHtmlTransformer(
   }
 
   private def _inline(p: Inline): Node = p match {
+    case m: Code if rule.termPresentation.isDefined =>
+      val previous = _term_code
+      _term_code = true
+      try _node(m) finally _term_code = previous
+    case m: Html5Inline if !_term_code && m.attribute(TermPresentation.markerAttribute).isDefined && rule.termPresentation.isDefined => _present_term(m)
     case m: Text => _factory.text(m.contents)
     case m: NumberedReference => _numbered_reference(m)
     case m: I18NFragment => _inline(m.distillInline(context.targetI18NContext.locale))
     case InlineMacro("site", target, _, _) => _site_link(target)
     case m => _node(p)
+  }
+
+  private def _present_term(p: Html5Inline): Node = {
+    val options = rule.termPresentation.get
+    val id = p.attribute(TermPresentation.markerAttribute).get
+    val occurrence = options.occurrence(id).getOrElse(throw new IllegalArgumentException("unknown term marker: " + id))
+    val label = occurrence.label(options.profile)
+    val style = options.style(occurrence.role)
+    val font = style.font match {
+      case TermPresentation.Font.Inherit => ""
+      case TermPresentation.Font.Serif => "font-family:serif;"
+      case TermPresentation.Font.SansSerif => "font-family:sans-serif;"
+      case TermPresentation.Font.Monospace => "font-family:monospace;"
+    }
+    val emphasis = occurrence.emphasis match {
+      case TermPresentation.Emphasis.Normal => ""
+      case TermPresentation.Emphasis.Bold => "font-weight:bold;"
+      case TermPresentation.Emphasis.Italic => "font-style:italic;"
+      case TermPresentation.Emphasis.BoldItalic => "font-weight:bold;font-style:italic;"
+    }
+    val css = font + emphasis + style.color.map(x => "color:" + x.css + ";").getOrElse("")
+    val profiles = Vector(TermPresentation.Profile.Original, TermPresentation.Profile.EstablishedJapanese, TermPresentation.Profile.Japanese)
+    val values = profiles.flatMap { profile =>
+      val value = occurrence.label(profile)
+      Vector(("data-label-" + profile.token) -> value.text, ("data-lang-" + profile.token) -> value.language)
+    }.toMap
+    val roleclass = occurrence.role match {
+      case TermPresentation.Role.Ordinary => "smartdox-term-ordinary"
+      case TermPresentation.Role.Named => "smartdox-term-named-pattern"
+    }
+    val attrs = values ++ Map("class" -> ("smartdox-term " + roleclass), TermPresentation.markerAttribute -> id, "data-term-id" -> occurrence.termId,
+      "data-concept-id" -> occurrence.conceptId, "lang" -> label.language, "style" -> css) ++ occurrence.uri.map(x => "href" -> x.toASCIIString)
+    _factory.element(if (occurrence.uri.isDefined) "a" else "span", attrs, _factory.text(label.text))
+  }
+
+  private def _term_controls: Option[Node] = rule.termPresentation.filter(_.editorEnabled).map { options =>
+    val select = _factory.element("select")
+    select.setAttribute("aria-label", "Term display profile")
+    select.setAttribute("data-smartdox-term-control", "")
+    Vector(TermPresentation.Profile.Original, TermPresentation.Profile.EstablishedJapanese, TermPresentation.Profile.Japanese).foreach { profile =>
+      val option = _factory.element("option")
+      option.setAttribute("value", profile.token)
+      if (profile == options.profile) option.setAttribute("selected", "selected")
+      option.appendChild(_factory.text(profile.token))
+      select.appendChild(option)
+    }
+    select
+  }
+
+  private def _term_script: Option[Node] = rule.termPresentation.filter(_.editorEnabled).map { _ =>
+    val script = _factory.element("script")
+    script.appendChild(_factory.text("(function(){var s=document.querySelector('[data-smartdox-term-control]');if(!s)return;s.addEventListener('change',function(){document.querySelectorAll('.smartdox-term[data-label-original][data-label-established-japanese][data-label-japanese]').forEach(function(n){var p=s.value;n.textContent=n.getAttribute('data-label-'+p);n.lang=n.getAttribute('data-lang-'+p);});});})();"))
+    script
   }
 
   private def _block(p: Block): Node = _node(p)
@@ -591,7 +653,8 @@ pre { background: lightgray; border: 1px }
     sectionBaseNumber: Option[Int] = None,
     tacticses: Vector[Rule.Tactics] = Vector.empty,
     isDefaultCssIfRequired: Boolean = true,
-    termRegistry: RdfTermDisplay.Registry = RdfTermDisplay.Registry.empty
+    termRegistry: RdfTermDisplay.Registry = RdfTermDisplay.Registry.empty,
+    termPresentation: Option[TermPresentation.Options] = None
   ) {
     def convert(ctx: Rule.Context, p: Dox): Option[Rule.ConversionResult] = tacticses.toStream.flatMap(_.convert(ctx, p)).headOption
   }

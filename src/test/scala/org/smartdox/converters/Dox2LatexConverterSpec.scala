@@ -29,6 +29,36 @@ class Dox2LatexConverterSpec extends AnyWordSpec with Matchers with ScalazMatche
   }
 
   "Dox2LatexConverter" should {
+    "render the selected term profile with escaping and a stable link" in {
+      Given("a resolved marked occurrence")
+      import org.smartdox.semanticweb.TermPresentation._
+      val occurrence = Occurrence("o1", "t1", "c1", Some(new java.net.URI("https://example.org/t")),
+        Label("再試行", "ja"), Some(Label("Retry & recover", "en")), None, None, Role.Named, Emphasis.Bold)
+      val doc = Document(Head(), Body(List(Paragraph(List(Text("before "), marker(occurrence), Text(" after"))))))
+      When("the original profile is rendered")
+      val result = new Dox2LatexConverter(termPresentation = Some(Options(Profile.Original, false, Vector(occurrence)))).convert(doc).take
+      Then("the selected text is escaped and surrounding text remains")
+      result should include ("Retry \\& recover")
+      result should include ("\\href{https://example.org/t}")
+      result should include ("before ")
+      result should include (" after")
+    }
+
+    "retain selected languages and select Japanese font families" in {
+      Given("mixed-language labels and distinct role fonts")
+      import org.smartdox.semanticweb.TermPresentation._
+      val occurrence = Occurrence("mixed", "term", "concept", None, Label("日本語", "ja-JP"),
+        Some(Label("English", "en-US")), None, None, Role.Named, Emphasis.Normal)
+      val doc = Document(Head(), Body(List(Paragraph(List(marker(occurrence))))))
+      val options = Options(Profile.Original, false, Vector(occurrence), namedStyle = Style(Font.SansSerif))
+      When("different profiles are rendered")
+      val english = new Dox2LatexConverter(termPresentation = Some(options)).convert(doc).take
+      val japanese = new Dox2LatexConverter(termPresentation = Some(options.copy(profile = Profile.Japanese))).convert(doc).take
+      Then("each selected language and appropriate family survive in the output")
+      english should include ("\\smartdoxterm{en-US}{\\sffamily English}")
+      japanese should include ("\\smartdoxterm{ja-JP}{\\sffamily\\gtfamily 日本語}")
+    }
+
     "preserve public constructors for both converter resource contracts" in {
       Given("the public Dox2LatexConverter constructors")
       val constructors = classOf[Dox2LatexConverter].getConstructors.toList
