@@ -2,7 +2,7 @@ name := "smartdox"
 
 organization := "org.smartdox"
 
-version := "2.4.19-p93-caption-SNAPSHOT"
+version := "2.4.19-SNAPSHOT"
 
 scalaVersion := "2.12.18"
 

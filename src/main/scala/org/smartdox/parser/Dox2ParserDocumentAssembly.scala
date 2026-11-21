@@ -327,8 +327,25 @@ private[parser] final class Dox2ParserDocumentAssembly(context: ParseContext, so
 
   private def _normalize(ps: List[Dox]): List[Dox] = ps.flatMap(_to_list)
 
+  private lazy val _source_lines = source.map(_.split("\r\n|\n|\r", -1).toVector)
+
   private def _paragraph(ctx: ParseContext, p: LogicalParagraph): Dox = {
-    DoxLinesParser.parse(ctx.config.linesConfig._with_source_identity(ctx.config.file), p)
+    val lines = _source_lines.fold(p.lines) { physical =>
+      p.lines.copy(lines = p.lines.lines.map(_table_row_location(physical, _)))
+    }
+    DoxLinesParser.parse(ctx.config.linesConfig._with_source_identity(ctx.config.file), lines)
+  }
+
+  private def _table_row_location(physical: Vector[String], row: LogicalLine): LogicalLine = {
+    // The logical line can inherit the preceding newline's position.
+    // Move it only when the next physical line is the exact table row.
+    val location = for {
+      reported <- row.location if row.text.startsWith("|")
+      line <- reported.line
+      previous <- physical.lift(line - 1)
+      if reported.offset.contains(previous.length + 1) && physical.lift(line).contains(row.text)
+    } yield reported.copy(line = Some(line + 1), offset = Some(1))
+    location.fold(row)(value => row.copy(location = Some(value)))
   }
 
   private def _vervatim(ctx: ParseContext, p: LogicalVerbatim): Dox = {
