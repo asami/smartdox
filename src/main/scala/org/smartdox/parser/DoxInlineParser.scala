@@ -26,7 +26,8 @@ import org.smartdox.diagnostics.{StructuredRenderingDiagnostic, StructuredRender
  *  version Nov.  5, 2025
  *  version Apr. 20, 2026
  *  version Jun. 29, 2026
- * @version Sep.  8, 2026
+ *  version Sep.  8, 2026
+ * @version Nov. 27, 2026
  * @author  ASAMI, Tomoharu
  */
 object DoxInlineParser {
@@ -860,7 +861,7 @@ object DoxInlineParser {
       copy(cs = cs :+ c)
 
     override protected def open_Bracket_State(evt: CharEvent): DoxInlineParseState =
-      if (cs.lastOption.contains(':'))
+      if (!isInSpace && cs.lastOption.contains(':'))
         _inline_macro_state_from_open_bracket(evt)
       else
         super.open_Bracket_State(evt)

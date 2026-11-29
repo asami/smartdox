@@ -23,7 +23,8 @@ import org.smartdox.{AppendixMarker, Dfn, Div, Document, Dox, Figure, Hyperlink,
  *  version Jul.  6, 2026
  *  version Aug. 24, 2026
  *  version Sep.  8, 2026
- * @version Oct.  1, 2026
+ *  version Oct.  1, 2026
+ * @version Nov. 27, 2026
  * @author  ASAMI, Tomoharu
  */
 @RunWith(classOf[JUnitRunner])
@@ -241,6 +242,27 @@ class Dox2ParserSpec extends AnyWordSpec with Matchers with ScalazMatchers with 
       failure.diagnostic.column shouldBe Some(203)
       failure.diagnostic.tokenContext shouldBe Some("~text")
       failure.diagnostic.tokenContext.get.length should be <= 160
+    }
+
+    "retain a link after colon-terminated text inside a language span" in {
+      Given("an English span with a colon and a space before an authored link, and a compact site macro")
+      val source = "Title\n=====\n\n# Body\n\n<span lang=\"en\">Extension plans: [[https://example.org/ref][Guide]]</span>\n\nsite:[overview.dox]\n"
+
+      When("the SmartDox parser interprets the document")
+      val document = Dox2Parser.parse(Dox2Parser.Config.smartdox, source)
+      val nodes = _nodes(document)
+
+      Then("the span retains its text and link, and the compact site macro remains a site link")
+      val span = nodes.collectFirst { case m: Span => m }.get
+      span.attribute("lang") shouldBe Some("en")
+      span.contents.head shouldBe org.smartdox.Text("Extension plans: ")
+      val links = _nodes(span).collect { case m: Hyperlink => m }
+      links should have size 1
+      links.head.href.toString shouldBe "https://example.org/ref"
+      links.head.contents.map(_.toText).mkString shouldBe "Guide"
+      val sites = nodes.collect { case m: Hyperlink if m.isSite => m }
+      sites should have size 1
+      sites.head.href.toString shouldBe "overview.dox"
     }
 
     "defer attributed generic and RDF tags to DoxInlineParser" in {
