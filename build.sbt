@@ -2,7 +2,7 @@ name := "smartdox"
 
 organization := "org.smartdox"
 
-version := "2.4.19-SNAPSHOT"
+version := "2.4.19"
 
 scalaVersion := "2.12.18"
 
@@ -45,7 +45,7 @@ resolvers += Resolver.defaultLocal
 
 // // libraryDependencies += "org.goldenport" % "goldenport-java-lib" % "0.1.2"
 
-libraryDependencies += "org.goldenport" %% "goldenport-scala-lib" % "2.3.32-SNAPSHOT"
+libraryDependencies += "org.goldenport" %% "goldenport-scala-lib" % "2.3.32"
 
 libraryDependencies += "org.goldenport" %% "goldenport-record" % "2.2.5"
 
