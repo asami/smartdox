@@ -2,14 +2,19 @@ package org.smartdox.parser
 
 import scalaz._, Scalaz._
 import java.io.{ByteArrayOutputStream, PrintStream}
+import java.util.Locale
 import org.scalatest.GivenWhenThen
 import org.scalatestplus.junit.JUnitRunner
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatest.matchers.should.Matchers
 import org.junit.runner.RunWith
+import org.goldenport.i18n.I18NContext
 import org.goldenport.scalatest.ScalazMatchers
 import org.goldenport.parser.{LogicalLine, LogicalParagraph, ParseLocation}
+import org.goldenport.tree.TreeTransformer
 import org.smartdox.diagnostics.{RenderingDiagnosticStage, StructuredRenderingDiagnosticException}
+import org.smartdox.references.NumberedReferenceIndex
+import org.smartdox.transformers.LanguageFilterTransformer
 import org.smartdox.{AppendixMarker, Dfn, Div, Document, Dox, Figure, Hyperlink, InlineMacro, NoTerm, NumberedReference, Program, ReferenceImg, Section, SectionLabelMarker, Span, Table, Term}
 
 /*
@@ -24,7 +29,8 @@ import org.smartdox.{AppendixMarker, Dfn, Div, Document, Dox, Figure, Hyperlink,
  *  version Aug. 24, 2026
  *  version Sep.  8, 2026
  *  version Oct.  1, 2026
- * @version Nov. 27, 2026
+ *  version Nov. 30, 2026
+ * @version Dec. 21, 2026
  * @author  ASAMI, Tomoharu
  */
 @RunWith(classOf[JUnitRunner])
@@ -342,6 +348,46 @@ class Dox2ParserSpec extends AnyWordSpec with Matchers with ScalazMatchers with 
       spans(2).attributes.list shouldBe List("enabled" -> "")
       spans(2).contents shouldBe Nil
       spans.foreach(_.location shouldBe Some(location))
+    }
+
+    "select captioned images and resolve their references for each locale" in {
+      Given("Japanese and English image spans with separate captions, labels, and references")
+      val source =
+        """#+CAPTION: 予約処理
+          |#+LABEL: booking-ja
+          |<span lang="ja">[[images/booking-ja.png]]</span>
+          |
+          |#+CAPTION: Booking
+          |#+LABEL: booking-en
+          |<span lang="en">[[images/booking-en.png]]</span>
+          |
+          |<span lang="ja">xref:[#booking-ja]</span>
+          |
+          |<span lang="en">xref:[#booking-en]</span>
+          |""".stripMargin
+      val variants = List((Locale.JAPANESE, "予約処理"), (Locale.ENGLISH, "Booking"))
+
+      When("the parsed document is filtered and indexed for each locale")
+      val document = Dox2Parser.parse(Dox2Parser.Config.smartdox, source).asInstanceOf[Document]
+      val selections = variants.map { case (locale, caption) =>
+        val context = TreeTransformer.Context.default[Dox].withI18NContext(I18NContext.default.withLocale(locale))
+        val selected = Dox.transformDocument(document, LanguageFilterTransformer._strict(context))
+        (locale.getLanguage, caption, selected, NumberedReferenceIndex.build(selected))
+      }
+
+      Then("only the selected figure remains and its label resolves to figure one")
+      selections.foreach { case (language, caption, selected, result) =>
+        val label = s"booking-$language"
+        val figures = _nodes(selected).collect { case figure: Figure => figure }
+        figures.map(_.attribute("lang")) shouldBe List(Some(language))
+        figures.map(_.label) shouldBe List(Some(label))
+        figures.map(_.img.src.toString) shouldBe List(s"images/$label.png")
+        figures.map(_.caption.toPlainText) shouldBe List(caption)
+        result.isRight shouldBe true
+        val index = result.toOption.get
+        index.references.map(_.target.label) shouldBe Vector(Some(label))
+        index.target(label).map(_.number) shouldBe Some("1")
+      }
     }
 
     "group a multiline generic div with its inline and image contents" in {

@@ -41,7 +41,7 @@ import org.smartdox.util.DoxUtils
  *  version Nov.  5, 2025
  *  version Aug. 19, 2026
  *  version Sep.  7, 2026
- * @version Nov.  6, 2026
+ * @version Nov. 30, 2026
  * @author  ASAMI, Tomoharu
  */
 object DoxLinesParser {
@@ -1491,10 +1491,7 @@ object DoxLinesParser {
         get_img_block(config, line).map { img =>
           val r = _get_caption match {
             case Some(s) =>
-              val label = annotations.vector.collectFirst {
-                case m: LabelAnnotation => m
-              }
-              Figure(img, Figcaption(s.caption, location = s.location), label.map(_.label), location = label.flatMap(_.location).orElse(s.location).orElse(line.location))
+              _captioned_figure(line, img, s)
             case None =>
               val label = annotations.vector.collectFirst { case m: LabelAnnotation => m }
               (img, label) match {
@@ -1505,9 +1502,33 @@ object DoxLinesParser {
           }
           leave_to(r)
         }
+      } else if (line.text.startsWith("<span")) {
+        _get_caption.flatMap { caption =>
+          parse_inlines(config, line) match {
+            case List(span: Span) =>
+              span.contents match {
+                case List(img: Img) if span.attribute("lang").exists(_.nonEmpty) =>
+                  Some(leave_to(_captioned_figure(line, img, caption).copy(attributes = span.attributes)))
+                case _ => None
+              }
+            case _ => None
+          }
+        }
       } else {
         None
       }
+    }
+
+    private def _captioned_figure(line: LogicalLine, img: Img, caption: CaptionAnnotation): Figure = {
+      val label = annotations.vector.collectFirst {
+        case m: LabelAnnotation => m
+      }
+      Figure(
+        img,
+        Figcaption(caption.caption, location = caption.location),
+        label.map(_.label),
+        location = label.flatMap(_.location).orElse(caption.location).orElse(line.location)
+      )
     }
 
     override protected def get_Annotation_Transition(config: Config, evt: LogicalLine): Option[Transition] =

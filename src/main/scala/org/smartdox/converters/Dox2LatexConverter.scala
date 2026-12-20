@@ -21,7 +21,7 @@ import org.smartdox.diagnostics.{RenderingDiagnosticStage, StructuredRenderingDi
  *  version Jun.  3, 2026
  *  version Sep.  7, 2026
  *  version Oct. 11, 2026
- * @version Nov.  6, 2026
+ * @version Nov. 30, 2026
  * @author  ASAMI, Tomoharu
  */
 class Dox2LatexConverter(
@@ -620,6 +620,11 @@ class Dox2LatexConverter(
       sb_println("\\setlength{\\DoxHeavyRule}{1.2pt}")
     }
     sb_println("\\usepackage{longtable}")
+    sb_println("\\usepackage[justification=centering,singlelinecheck=false]{caption}")
+    sb_println("\\setlength{\\intextsep}{16pt plus 3pt minus 2pt}")
+    sb_println("\\setlength{\\textfloatsep}{20pt plus 3pt minus 2pt}")
+    sb_println("\\setlength{\\LTpre}{16pt plus 3pt minus 2pt}")
+    sb_println("\\setlength{\\LTpost}{16pt plus 3pt minus 2pt}")
     sb_println("\\usepackage{graphicx}")
     if (termPresentation.isDefined) {
       sb_println(s"\\usepackage$packagedriver{xcolor}")

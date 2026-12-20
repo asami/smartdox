@@ -307,6 +307,26 @@ does not create a numbered figure.
 [[image/simple.png]]
 ```
 
+A captioned image can be wrapped in one language-specific span. The span
+must contain just the image. Locale selection excludes the whole figure
+before numbering, so localized variants may use distinct labels and refer
+to the label for the selected locale.
+
+```dox
+#+CAPTION: 予約処理
+#+LABEL: booking-ja
+<span lang="ja">[[images/booking-ja.png]]</span>
+
+#+CAPTION: Booking
+#+LABEL: booking-en
+<span lang="en">[[images/booking-en.png]]</span>
+```
+
+In LaTeX PDF output, figure and table captions are centered. Figures remain
+captioned below the image, and tables retain the caption above their rows.
+The renderer leaves vertical space between the surrounding text and each
+figure or table.
+
 Generated image blocks are supported for `dot`, `ditaa`, `sm_org`, and
 `sm_csv`.
 

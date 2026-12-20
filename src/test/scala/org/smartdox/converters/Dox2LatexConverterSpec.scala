@@ -17,7 +17,9 @@ import org.smartdox.parser.UseDox2Parser
 /*
  * @since   Jun.  2, 2026
  *  version Jun.  3, 2026
- * @version Sep.  7, 2026
+ *  version Sep.  7, 2026
+ *  version Nov. 30, 2026
+ * @version Dec. 21, 2026
  * @author  ASAMI, Tomoharu
  */
 @RunWith(classOf[JUnitRunner])
@@ -57,6 +59,35 @@ class Dox2LatexConverterSpec extends AnyWordSpec with Matchers with ScalazMatche
       Then("each selected language and appropriate family survive in the output")
       english should include ("\\smartdoxterm{en-US}{\\sffamily English}")
       japanese should include ("\\smartdoxterm{ja-JP}{\\sffamily\\gtfamily 日本語}")
+    }
+
+    "configure caption centering and figure and table spacing for both engines" in {
+      Given("a document and both LaTeX engines and formats")
+      val document = parse_dox("A paragraph.")
+      val selections = for {
+        engine <- List(Dox2LatexConverter.Engine.LuaLatex, Dox2LatexConverter.Engine.UpLatex)
+        format <- List(Dox2LatexConverter.Format.Standard, Dox2LatexConverter.Format.Business)
+      } yield (engine, format)
+
+      When("each engine and format generates its preamble")
+      val outputs = selections.map { case (engine, format) =>
+        (engine, new Dox2LatexConverter(engine = engine, format = format).convert(document).take)
+      }
+
+      Then("each preamble keeps its engine settings and sets the caption and spacing defaults")
+      outputs.foreach { case (engine, latex) =>
+        engine match {
+          case Dox2LatexConverter.Engine.LuaLatex =>
+            latex should include ("\\usepackage{luatexja}")
+          case Dox2LatexConverter.Engine.UpLatex =>
+            latex should include ("\\usepackage[dvipdfmx,a4paper,portrait,margin=25mm]{geometry}")
+        }
+        latex should include ("\\usepackage[justification=centering,singlelinecheck=false]{caption}")
+        latex should include ("\\setlength{\\intextsep}{16pt plus 3pt minus 2pt}")
+        latex should include ("\\setlength{\\textfloatsep}{20pt plus 3pt minus 2pt}")
+        latex should include ("\\setlength{\\LTpre}{16pt plus 3pt minus 2pt}")
+        latex should include ("\\setlength{\\LTpost}{16pt plus 3pt minus 2pt}")
+      }
     }
 
     "preserve public constructors for both converter resource contracts" in {
